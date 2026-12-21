@@ -43,8 +43,10 @@ static class Data
         var until = first.AddMonths(1);
         using var buffer = new MemoryStream();
         using var writer = new BinaryWriter(buffer, Encoding.Unicode, true);
+        int ordinal = 0;
         foreach (var e in entries)
         {
+            ordinal = ordinal % 4095 + 1;
             var title = e.Caption.Replace('\0', ' ').Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ');
             if (title.Length > 70)
                 title = title[..(char.IsHighSurrogate(title[69]) ? 69 : 70)] + "…";
@@ -54,7 +56,9 @@ static class Data
                 writer.Write((short)d.Day);
                 writer.Write((short)(e.All ? -1 : e.Start.Date < d ? -2 : (int)e.Start.TimeOfDay.TotalMinutes));
                 writer.Write((short)(e.End.Date > d ? 1440 : (int)e.End.TimeOfDay.TotalMinutes));
-                writer.Write((short)(google ? 1 : 0));
+                // Preserve the low source bit and the 152-byte legacy layout.
+                int flags = (google ? 1 : 0) | (e.Start.Date < d ? 2 : 0) | (e.End > d.AddDays(1) ? 4 : 0);
+                writer.Write((short)(flags | ((flags & 6) == 0 ? 0 : ordinal << 3)));
                 writer.Write(bytes);
             }
         }

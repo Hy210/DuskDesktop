@@ -206,6 +206,21 @@ static void monitor()
 static void summary()
 {
     rect(16, 345, 368, 160, 18, pal[2], 21);
+    if (pickCount > 1 || exceeded)
+    {
+        SYSTEMTIME a = unpack(picked[0]), b = unpack(picked[pickCount - 1]);
+        int continuous = picked[pickCount - 1] - picked[0] + 1 == pickCount;
+        wsprintf(buf, L"%d.%02d.%02d  –  %d.%02d.%02d", a.wYear, a.wMonth, a.wDay, b.wYear, b.wMonth, b.wDay);
+        txt(32, 373, 16, exceeded ? L"3,660일 이내로 선택하세요" : buf, INK, 650, 0);
+        wsprintf(buf, L"%d일 선택", pickCount);
+        txt(365, 373, 14, buf, pal[1], 650, 2);
+        txt(32, 405, 13, continuous ? L"기간 · 매일 · 평일 · 개별 등록" : L"선택한 날짜에만 개별 등록", DIM, 500, 0);
+        rect(30, 437, 255, 48, 14, pal[1], 230);
+        center(158, 460, 16, L"＋  일정 등록", DARK);
+        rect(300, 437, 70, 48, 14, pal[2], 42);
+        center(335, 460, 14, L"취소", INK);
+        return;
+    }
     wsprintf(buf, L"%d월 %d일", month, day);
     txt(30, 367, 16, buf, INK, 650, 0);
     wsprintf(buf, L"%d건", slotCount);
@@ -232,7 +247,7 @@ static void summary()
     {
         Slot *e = slots + firstSlot + page * 3 + j;
         int y = 405 + j * 37;
-        Color c = e->start < 0 ? pal[3] : e->cloud ? pal[1] : pal[2];
+        Color c = e->start < 0 ? pal[3] : (e->cloud & 1) ? pal[1] : pal[2];
         rect(31, y - 9, 3, 18, 1.5, c, 255);
         if (e->start >= 0)
             wsprintf(buf, L"%02d:%02d", e->start / 60, e->start % 60);
@@ -274,31 +289,64 @@ static void calendar()
         wsprintf(buf, L"%c", L"일월화수목금토"[i]);
         center(50 + 50 * i, 89, 14, buf, i == 0 ? pal[3] : i == 6 ? pal[1] : DIM);
     }
-    int off = offset();
+    int off = offset(), base = number(1);
+    for (int i = 1; i <= days(); i++)
+    {
+        int n = off + i - 1, x = 50 + n % 7 * 50, y = 128 + n / 7 * 39;
+        if (pickCount > 1 && n % 7 != 6 && i < days() && hasPick(base + i - 1) && hasPick(base + i))
+            rect(x, y - 17, 50, 34, 1, mix(pal[1], pal[2], x * 256 / 400), 85);
+    }
     for (int i = 1; i <= days(); i++)
     {
         int n = off + i - 1, x = 50 + n % 7 * 50, y = 128 + n / 7 * 39;
         int now = year == today.wYear && month == today.wMonth && i == today.wDay;
-        if (i == day)
-            rect(x - 19, y - 18, 38, 36, 12, pal[1], 255);
+        int active = pickCount ? hasPick(base + i - 1) : i == day;
+        if (active)
+            rect(x - 19, y - 18, 38, 36, 12, pickCount > 1 ? mix(pal[1], pal[2], x * 210 / 400) : pal[1], 255);
         else if (events[i] || now)
             rect(x - 19, y - 18, 38, 36, 12, now ? pal[1] : pal[2], now ? 83 : 46);
         wsprintf(buf, L"%d", i);
-        txt(x, y - (events[i] ? 4 : 1), 17, buf,
-            i == day     ? DARK
+        txt(x,
+            y - (band[i]     ? 7
+                 : events[i] ? 4
+                             : 1),
+            band[i] ? 15 : 17, buf,
+            active       ? DARK
             : now        ? pal[1]
             : n % 7 == 0 ? pal[3]
                          : INK,
-            i == day || events[i] ? 700 : 500, 1);
-        if (events[i])
+            active || events[i] ? 700 : 500, 1);
+        int count = min(3, max(0, events[i] - (band[i] ? 1 : 0)));
+        for (int j = 0; j < count; j++)
         {
-            int count = min(3, events[i]);
-            for (int j = 0; j < count; j++)
-            {
-                double w = (26. - 3 * (count - 1)) / count;
-                rect(x - 13 + j * (w + 3), y + 9, w, 4, 2, i == day ? DARK : pal[1 + j], 255);
-            }
+            double w = (26. - 3 * (count - 1)) / count;
+            if (band[i])
+                disc(x + 14, y - 12 + j * 5, 1.8, active ? DARK : pal[j + 1]);
+            else
+                rect(x - 13 + j * (w + 3), y + 9, w, 4, 2, active ? DARK : pal[1 + j], 255);
         }
+    }
+    for (int i = 1; i <= days(); i++)
+    {
+        if (!band[i])
+            continue;
+        int n = off + i - 1, x = 50 + n % 7 * 50, y = 128 + n / 7 * 39, j = i;
+        while (j < days() && (off + j - 1) % 7 != 6 && sameSpan(band[j], band[j + 1]))
+            j++;
+        int width = 42 + 50 * (j - i);
+        rect(x - 21, y + 2, width, 16, 6, pal[3], 255);
+        WCHAR label[32];
+        int len = min((width - 8) / 12, 23);
+        lstrcpyn(label, band[i]->title, len + 1);
+        if (lstrlen(band[i]->title) > len)
+        {
+            label[len - 1] = 0;
+            if (len > 1 && IS_HIGH_SURROGATE(label[len - 2]))
+                label[len - 2] = 0;
+            lstrcat(label, L"…");
+        }
+        txt(x - 16, y + 9, 11, label, DARK, 650, 0);
+        i = j;
     }
     summary();
 }

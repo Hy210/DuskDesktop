@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Dusk</RootNamespace>
     <StartupObject>Dusk.Boot</StartupObject>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <PropertyGroup Condition="'$(DuskTests)'=='true'">

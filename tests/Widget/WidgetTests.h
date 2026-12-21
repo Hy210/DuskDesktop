@@ -30,6 +30,52 @@ static int check()
     p[2].visible = 1;
     dump(0, "monitor.bmp");
     dump(1, "calendar.bmp");
+    if (!sameSpan(band[11], band[12]) || !sameSpan(band[14], band[15]))
+        return 11;
+    beginPick(25, 0);
+    pickRange(number(21));
+    if (pickCount != 5 || !hasPick(number(22)))
+        return 12;
+    beginPick(23, MK_CONTROL);
+    if (pickCount != 4 || hasPick(number(23)))
+        return 13;
+    beginPick(21, 0);
+    beginPick(25, MK_SHIFT);
+    if (pickCount != 5)
+        return 14;
+    dump(1, "range.bmp");
+    WCHAR str[90];
+    selectionText(str, 90);
+    if (wcscmp(str, L"20261221-20261225"))
+        return 15;
+    beginPick(30, 0);
+    month = 1;
+    year = 2027;
+    beginPick(3, MK_SHIFT);
+    selectionText(str, 90);
+    if (wcscmp(str, L"20261230-20270103"))
+        return 16;
+    clearPick();
+    year = 2026;
+    month = 12;
+    day = 21;
+    scan();
+    day = 21;
+    beginPick(21, 0);
+    brushing = 0;
+    beginPick(24, MK_CONTROL);
+    if (pickCount != 2 || hasPick(number(22)))
+        return 17;
+    selectionText(str, 90);
+    if (wcscmp(str, L"20261221,20261224"))
+        return 18;
+    SendMessage(p[1].hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+    if (pickCount)
+        return 19;
+    year = 2026;
+    month = 12;
+    day = 21;
+    scan();
     dump(2, "controls.bmp");
     RECT a = {0, 0, 1920, 1080};
     pin(0, 1512, 4, a, 1);

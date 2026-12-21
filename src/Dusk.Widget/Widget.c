@@ -32,8 +32,10 @@ static int offset()
     FileTimeToSystemTime(&f, &s);
     return s.wDayOfWeek;
 }
+#include "Calendar/Selection.h"
 static void reset()
 {
+    clearPick();
     GetLocalTime(&today);
     year = today.wYear;
     month = today.wMonth;
@@ -171,6 +173,7 @@ static void timer(int id)
             CloseHandle(editor);
             editor = NULL;
             KillTimer(win, 3);
+            nextSync = 0;
             scan();
             draw(1);
         }
@@ -225,13 +228,14 @@ static void timer(int id)
     }
     if (prior.wDay != today.wDay)
     {
-        if (prior.wDay == day && prior.wMonth == month && prior.wYear == year)
+        if (!pickCount && prior.wDay == day && prior.wMonth == month && prior.wYear == year)
             reset();
         scan();
         draw(1);
     }
     SetTimer(win, 1, p[0].visible ? (power.ACLineStatus ? 3000 : 10000) : 30000, NULL);
 }
+static int hoverMonth;
 static void selectDate(int x, int y)
 {
     if (y >= 18 && y < 62)
@@ -254,6 +258,13 @@ static void selectDate(int x, int y)
             if (year < 1601 || year > 9999)
                 reset();
             day = min(day, days());
+            if (!brushing && pickCount == 1)
+                pickCount = 0;
+            if (brushing)
+            {
+                lastCell = day = x < 299 ? days() : 1;
+                pickRange(number(day));
+            }
         }
     }
     if (y >= 109 && y < 343 && x >= 25 && x < 375)
@@ -262,9 +273,18 @@ static void selectDate(int x, int y)
         if (d >= 1 && d <= days())
             day = d;
     }
+    if ((pickCount > 1 || exceeded) && y >= 437 && y < 485)
+    {
+        if (x >= 300 && x < 370)
+        {
+            clearPick();
+        }
+        else if (x >= 30 && x < 285)
+            edit();
+    }
     if (y >= 346 && y < 386)
     {
-        if (x >= 314 && x < 380)
+        if (pickCount <= 1 && x >= 314 && x < 380)
             edit();
         if (slotCount > 3 && x >= 216 && x < 301)
             page = clamp(page + (x < 259 ? -1 : 1), 0, (slotCount - 1) / 3);
@@ -287,12 +307,21 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     switch (msg)
     {
     case WM_MOUSEACTIVATE:
-        return k == 2 ? MA_ACTIVATE : MA_NOACTIVATE;
+        return k == 0 ? MA_NOACTIVATE : MA_ACTIVATE;
     case WM_RBUTTONUP:
         if (k != 2)
             settings(k);
         return 0;
     case WM_LBUTTONDOWN:
+        if (k == 1 && cell(x, y))
+        {
+            SetFocus(h);
+            beginPick(cell(x, y), w);
+            SetCapture(h);
+            scan();
+            draw(1);
+            return 0;
+        }
         GetCursorPos(&pt);
         dx = pt.x - t->x;
         dy = pt.y - t->y;
@@ -316,6 +345,26 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     case WM_MOUSEMOVE:
         if (GetCapture() != h)
             return 0;
+        if (k == 1 && brushing)
+        {
+            int arrow = (y >= 18 && y < 62 && x >= 258 && x < 341) ? (x < 299 ? -1 : 1) : 0;
+            if (arrow != hoverMonth)
+            {
+                hoverMonth = arrow;
+                KillTimer(h, 6);
+                if (arrow)
+                    SetTimer(h, 6, 550, NULL);
+            }
+            int d = cell(x, y);
+            if (d && d != lastCell)
+            {
+                lastCell = day = d;
+                pickRange(number(d));
+                scan();
+                draw(1);
+            }
+            return 0;
+        }
         if (slider >= 0)
         {
             adjust(x);
@@ -338,6 +387,13 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     case WM_LBUTTONUP: {
         if (GetCapture() != h)
             return 0;
+        if (k == 1 && brushing && cell(x, y) && lastCell != cell(x, y))
+        {
+            day = cell(x, y);
+            pickRange(number(day));
+            scan();
+            draw(1);
+        }
         int hit = press == k + 1 && abs(GET_X_LPARAM(l) - dx) < 7 && abs(GET_Y_LPARAM(l) - dy) < 7;
         if (drag == k)
         {
@@ -359,11 +415,17 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         return 0;
     }
     case WM_CAPTURECHANGED:
+        if (k == 1)
+        {
+            KillTimer(h, 6);
+            hoverMonth = 0;
+        }
+        brushing = 0;
         drag = slider = -1;
         press = 0;
         return 0;
     case WM_MOUSEWHEEL:
-        if (k == 1 && !(w & MK_CONTROL) && slotCount > 3)
+        if (k == 1 && pickCount <= 1 && !(w & MK_CONTROL) && slotCount > 3)
         {
             page = clamp(page + (GET_WHEEL_DELTA_WPARAM(w) > 0 ? -1 : 1), 0, (slotCount - 1) / 3);
             draw(1);
@@ -378,6 +440,15 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         }
         return 0;
     case WM_KEYDOWN:
+        if (k == 1 && w == VK_ESCAPE)
+        {
+            if (GetCapture() == h)
+                ReleaseCapture();
+            reset();
+            scan();
+            draw(1);
+            return 0;
+        }
         if (k == 2 && w == VK_ESCAPE)
             dismiss();
         return 0;
@@ -398,6 +469,11 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
             settings(tab);
         return 0;
     case WM_TIMER:
+        if (k == 1 && w == 6 && brushing && hoverMonth)
+        {
+            selectDate(hoverMonth < 0 ? 278 : 320, 38);
+            return 0;
+        }
         if (h == win)
             timer((int)w);
         return 0;

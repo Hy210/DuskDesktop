@@ -77,6 +77,36 @@ class Tests
             Verify(conflict && count == 6);
             Data.MarkMonth(d, rows);
             Verify(File.ReadAllText(Data.Mark(d))[20] == '1');
+            var picked = SchedulePlan.Parse("20261221,20261223,20261225");
+            var item = local[0] with
+            {
+                End = d.AddDays(6).AddHours(10)
+            };
+            Verify(SchedulePlan.Create(item, ScheduleMode.Span, []).Items.Count == 1);
+            var daily = SchedulePlan.Create(item, ScheduleMode.Daily, []);
+            var week = SchedulePlan.Create(item, ScheduleMode.Weekdays, []);
+            Verify(daily.Items.Count == 7 && daily.Rule == "RRULE:FREQ=DAILY;COUNT=7");
+            Verify(week.Items.Count == 5 && week.Items[^1].Start.Day == 25);
+            Verify(SchedulePlan.Create(item, ScheduleMode.Individual, picked).Items.Select(e => e.Start.Date).SequenceEqual(picked));
+            Verify(SchedulePlan.Parse("20261230-20270103").Length == 5);
+            var weekend = item with
+            {
+                Start = d.AddDays(5).AddHours(9)
+            };
+            bool rejected = false;
+            try
+            {
+                SchedulePlan.Create(weekend, ScheduleMode.Weekdays, []);
+            }
+            catch (UserError) { rejected = true; }
+            Verify(rejected);
+            var payloads = new List<JsonNode>();
+            c.Fake = async req => { payloads.Add(JsonNode.Parse(await req.Content.ReadAsStringAsync())); return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{}") }; };
+            c.Save(week.Items[0], false, "abcd1", null, week.Rule).GetAwaiter().GetResult();
+            Verify(payloads[0]["recurrence"][0].ToString() == "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;COUNT=5" && payloads[0]["start"]["timeZone"] != null);
+            var travel = new Entry(null, null, "제주도 여행", d.AddDays(-10), d.AddDays(-5), true);
+            c.Save(travel, false, "abcd2").GetAwaiter().GetResult();
+            Verify(payloads[1]["end"]["date"].ToString() == "2026-12-16");
             var app = new Application();
             var w = new Desk(d, 0);
             w.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -85,10 +115,11 @@ class Tests
             w.Show();
             w.TestLocal();
             w.Preview(rows);
-            w.Measure(new Size(880, 598));
-            w.Arrange(new Rect(0, 0, 880, 598));
+            w.TestRange();
+            w.Measure(new Size(880, 678));
+            w.Arrange(new Rect(0, 0, 880, 678));
             w.UpdateLayout();
-            var img = new RenderTargetBitmap(880, 598, 96, 96, PixelFormats.Pbgra32);
+            var img = new RenderTargetBitmap(880, 678, 96, 96, PixelFormats.Pbgra32);
             img.Render((Visual)w.Content);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(img));
@@ -99,9 +130,10 @@ class Tests
                 var date = new DateTime(2026, 12, i);
                 rows.Add(new("demo", "test", "예시", date.AddHours(10), date.AddHours(11), false));
             }
+            rows.Add(travel);
             Data.MarkMonth(d, rows);
             File.WriteAllText("fixture-path.txt", root);
-            File.WriteAllText("report.txt", "PASS legacy / local / pagination / all day / POST / PATCH / DELETE / If-Match 412 / dots");
+            File.WriteAllText("report.txt", "PASS legacy / local / pagination / all day / POST / PATCH / DELETE / If-Match 412 / dots / range / sparse / weekdays / daily / timezone");
             return 0;
         }
         catch (Exception ex) { File.WriteAllText("report.txt", ex.ToString()); return 1; }
@@ -123,6 +155,17 @@ public partial class Desk
             throw new Exception("local edit");
         local.RemoveAll(e => e.Title == "수정");
         Data.Persist(local);
+    }
+    internal void TestRange()
+    {
+        BeginRange(SchedulePlan.Parse("20261221-20261225"));
+        if (mode != ScheduleMode.Span || !all || D2.Text != "2026-12-25")
+            throw new Exception("period draft");
+        SetMode(WeekButton, null);
+        Subject.Text = "디자인 스프린트";
+        Save.Content = "Google에 저장";
+        if (all || mode != ScheduleMode.Weekdays)
+            throw new Exception("mode");
     }
     internal void Preview(List<Entry> list)
     {

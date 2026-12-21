@@ -5,7 +5,12 @@ typedef struct
     WCHAR title[72];
 } Slot;
 _Static_assert(sizeof(Slot) == 152, "Studio preview layout");
-static Slot *slots;
+static Slot *slots, *band[32];
+static int sameSpan(Slot *a, Slot *b)
+{
+    return a && b && (a->cloud & 4) && (b->cloud & 2) && ((a->cloud & ~6) == (b->cloud & ~6)) &&
+           !wcscmp(a->title, b->title);
+}
 static int totalSlots, firstSlot, slotCount, page, cacheMonth, selectedDay, unknown;
 static ULONGLONG revision[2];
 static int byTime(const void *a, const void *b)
@@ -106,11 +111,14 @@ static void loadAgenda(int *events)
         page = 0;
     }
     int counts[32] = {0};
+    ZeroMemory(band, sizeof(band));
     firstSlot = 0;
     for (int i = 0; i < totalSlots; i++)
     {
         int d = slots[i].date;
         counts[d]++;
+        if ((slots[i].cloud & 6) && (!band[d] || sameSpan(band[d - 1], slots + i)))
+            band[d] = slots + i;
         if (d < day)
             firstSlot++;
     }

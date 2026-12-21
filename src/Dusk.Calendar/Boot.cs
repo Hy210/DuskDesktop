@@ -38,7 +38,7 @@ class Boot
         var app = new System.Windows.Application();
         try
         {
-            return app.Run(new Desk(d, Math.Clamp(theme, 0, 4)));
+            return app.Run(new Desk(d, Math.Clamp(theme, 0, 4), SchedulePlan.Parse(args.ElementAtOrDefault(2))));
         }
         catch { System.Windows.MessageBox.Show("일정 파일 또는 편집기를 열 수 없습니다. 파일과 폴더 권한을 확인하세요."); return 1; }
     }

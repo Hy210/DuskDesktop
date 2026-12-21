@@ -20,9 +20,10 @@ public partial class Desk : Window
     string newId;
     static string Hex(int i) => i.ToString("x6");
     static Color ColorOf(string s) => (Color)ColorConverter.ConvertFromString("#" + s);
-    public Desk(DateTime d, int theme)
+    public Desk(DateTime d, int theme, DateTime[] initial = null)
     {
         InitializeComponent();
+        SourceInitialized += (_, _) => ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(this)).AddHook(Incoming);
         date = d;
         string[] colors = ["82f5ec", "ffba83", "a7ffd6", "fce6a1", "e2ebff"], backs = ["101326", "1c1020", "081a21", "171816", "121722"];
         Planet.Color = ColorOf(colors[theme]);
@@ -32,11 +33,11 @@ public partial class Desk : Window
         Resources["Tile"] = new SolidColorBrush(Color.FromRgb((byte)(c.R + 18), (byte)(c.G + 21), (byte)(c.B + 26)));
         local = Data.Load();
         foreach (var b in new[] { Subject, D1, T1, D2, T2, Place, Memo })
-            b.TextChanged += (_, _) => { if (!loading) dirty = true; };
+            b.TextChanged += (_, _) => { if (!loading) { dirty = true; if (b == D1 || b == D2) UpdatePlan(); } };
         Closing += (_, e) => { if (busy && Vault.Linked) { Info("진행 중인 요청이 끝날 때까지 기다려 주세요."); e.Cancel = true; return; } if (!Discard()) { e.Cancel = true; return; } timer.Stop(); stop.Cancel(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control && Save.IsEnabled && !busy) SaveClick(null, null); };
-        Loaded += async (_, _) => { if (Environment.GetCommandLineArgs().Contains("--test")) return; Rebuild(); await Refresh(); timer.Start(); };
-        timer.Tick += async (_, _) => { if (!busy && !dirty && Vault.Linked && IsVisible && WindowState != WindowState.Minimized) await Refresh(); };
+        Loaded += async (_, _) => { if (Environment.GetCommandLineArgs().Contains("--test")) return; Rebuild(); await Refresh(); BeginRange(initial ?? []); timer.Start(); };
+        timer.Tick += async (_, _) => { if (!busy && !dirty && chosen.Length == 0 && Vault.Linked && IsVisible && WindowState != WindowState.Minimized) await Refresh(); };
     }
     void MoveWindow(object sender, MouseButtonEventArgs e)
     {
@@ -67,6 +68,10 @@ public partial class Desk : Window
     {
         loading = true;
         current = e;
+        chosen = [];
+        mode = ScheduleMode.Span;
+        submitted.Clear();
+        ModePanel.IsEnabled = true;
         Rows.SelectedItem = e;
         newId = Guid.NewGuid().ToString("N");
         var a = e?.Start ?? date.AddHours(9);
@@ -92,6 +97,7 @@ public partial class Desk : Window
             Heading.Text = "특수 일정 · 읽기 전용";
         ShowTime();
         dirty = loading = false;
+        UpdatePlan();
     }
     void ShowTime()
     {
@@ -222,13 +228,21 @@ public partial class Desk : Window
             if (copy && !Ask("현재 내용을 Google에 새 일정으로 복사할까요? PC 원본은 유지됩니다."))
                 return;
         }
+        var plan = SchedulePlan.Create(e, old == null ? mode : ScheduleMode.Span, chosen);
+        e = plan.Items[0];
+        if (plan.Items.Count > 1)
+        {
+            var summary = plan.Rule == null ? "개별 일정 " + plan.Items.Count + "건" : (mode == ScheduleMode.Daily ? "매일" : "평일") + " 반복 " + plan.Items.Count + "회";
+            var detail = plan.Items.Count <= 12 ? string.Join(", ", plan.Items.Select(x => x.Start.ToString("M/d"))) : plan.Items[0].Start.ToString("yyyy-MM-dd") + " – " + plan.Items[^1].Start.ToString("yyyy-MM-dd");
+            if (!Ask($"{summary} · {detail}\n{(Vault.Linked ? "Google" : "이 PC")}에 저장할까요?"))
+                return;
+        }
         if (copy || (old?.Online ?? Vault.Linked))
         {
             if (!loaded)
                 throw new UserError("Google 일정을 먼저 새로고침하세요.");
             Info("Google에 변경 사항을 반영하는 중…");
-            await cloud.Save(e, delete, newId, old);
-            var focus = e.Id ?? newId;
+            var focus = await SaveGoogle(plan, old, delete);
             dirty = false;
             online.Clear();
             loaded = false;
@@ -250,7 +264,7 @@ public partial class Desk : Window
             if (old != null)
                 next.RemoveAt(local.FindIndex(v => ReferenceEquals(v, old)));
             if (!delete)
-                next.Add(e);
+                next.AddRange(plan.Items);
             Data.Persist(next);
             local = next;
             if (!delete)

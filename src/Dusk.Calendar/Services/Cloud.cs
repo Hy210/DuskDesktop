@@ -91,7 +91,7 @@ class Cloud
         } while (!string.IsNullOrEmpty(token));
         return rows;
     }
-    public async Task Save(Entry e, bool delete, string newId, Entry before = null)
+    public async Task Save(Entry e, bool delete, string newId, Entry before = null, string rule = null)
     {
         bool update = e.Online;
         if (update && string.IsNullOrEmpty(e.Tag))
@@ -112,6 +112,22 @@ class Cloud
             ["dateTime"] = Stamp(t)
         };
         var body = new JsonObject { ["summary"] = e.Title, ["start"] = Time(e.Start), ["end"] = Time(e.End), ["location"] = e.Place, ["description"] = e.Memo };
+        if (!update && rule != null)
+        {
+            body["recurrence"] = new JsonArray(JsonValue.Create(rule));
+            if (!e.All)
+            {
+                var zone = TimeZoneInfo.Local;
+                if (!TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out string iana))
+                {
+                    if (!zone.HasIanaId)
+                        throw new UserError("시간대 변환에 실패했습니다. Windows 표준 시간대를 확인하세요.");
+                    iana = zone.Id;
+                }
+                body["start"]["timeZone"] = iana;
+                body["end"]["timeZone"] = iana;
+            }
+        }
         if (update && before != null)
         {
             if (e.Title == before.Title)
