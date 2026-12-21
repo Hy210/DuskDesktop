@@ -30,6 +30,20 @@ static int check()
     p[2].visible = 1;
     dump(0, "monitor.bmp");
     dump(1, "calendar.bmp");
+    if (!holiday(2026, 12, 25) || !holiday(2027, 2, 9) || !holiday(2027, 7, 19) || holiday(2027, 6, 7))
+        return 20;
+    month = 5;
+    year = 2027;
+    day = 3;
+    scan();
+    dump(1, "holiday.bmp");
+    year = 2026;
+    month = 12;
+    day = 25;
+    scan();
+    dump(1, "christmas.bmp");
+    day = 21;
+    scan();
     if (!sameSpan(band[11], band[12]) || !sameSpan(band[14], band[15]))
         return 11;
     beginPick(25, 0);

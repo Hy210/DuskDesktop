@@ -42,6 +42,7 @@ static void reset()
     day = today.wDay;
 }
 #include "Calendar/Preview.h"
+#include "Calendar/Holidays.h"
 
 #include "Rendering/Renderer.h"
 #include "Settings/Preferences.h"

@@ -203,6 +203,7 @@ static void monitor()
             rect(x, 228, max(5, usage[k]), 5, 2.5, c, 255);
     }
 }
+#define HOLIDAY_INK 0xff929d
 static void summary()
 {
     rect(16, 345, 368, 160, 18, pal[2], 21);
@@ -234,9 +235,16 @@ static void summary()
     }
     rect(316, 353, 56, 29, 12, pal[1], 44);
     center(344, 367, 14, L"편집", pal[1]);
+    const Holiday *h = holiday(year, month, day);
+    if (h)
+    {
+        rect(30, 386, 58, 23, 9, HOLIDAY_INK, 38);
+        center(59, 397, 12, year > 2027 ? L"예정" : L"공휴일", HOLIDAY_INK);
+        txt(99, 397, 14, h->name, HOLIDAY_INK, 650, 0);
+    }
     if (!slotCount)
     {
-        center(200, 435, 14,
+        center(200, h ? 451 : 435, 14,
                events[day] ? L"일정 상세 정보를 불러오지 못했습니다"
                : unknown   ? L"Google 일정 확인 중"
                            : L"등록된 일정이 없습니다",
@@ -246,7 +254,7 @@ static void summary()
     for (int j = 0; j < 3 && page * 3 + j < slotCount; j++)
     {
         Slot *e = slots + firstSlot + page * 3 + j;
-        int y = 405 + j * 37;
+        int y = h ? 426 + j * 30 : 405 + j * 37;
         Color c = e->start < 0 ? pal[3] : (e->cloud & 1) ? pal[1] : pal[2];
         rect(31, y - 9, 3, 18, 1.5, c, 255);
         if (e->start >= 0)
@@ -300,27 +308,37 @@ static void calendar()
     {
         int n = off + i - 1, x = 50 + n % 7 * 50, y = 128 + n / 7 * 39;
         int now = year == today.wYear && month == today.wMonth && i == today.wDay;
+        const Holiday *h = holiday(year, month, i);
         int active = pickCount ? hasPick(base + i - 1) : i == day;
         if (active)
-            rect(x - 19, y - 18, 38, 36, 12, pickCount > 1 ? mix(pal[1], pal[2], x * 210 / 400) : pal[1], 255);
+            rect(x - (h ? 23 : 19), y - 18, h ? 46 : 38, 36, 12, pickCount > 1 ? mix(pal[1], pal[2], x * 210 / 400) : pal[1], 255);
+        else if (h)
+            rect(x - 22, y - 18, 44, 36, 10, HOLIDAY_INK, now ? 76 : 31);
         else if (events[i] || now)
             rect(x - 19, y - 18, 38, 36, 12, now ? pal[1] : pal[2], now ? 83 : 46);
         wsprintf(buf, L"%d", i);
         txt(x,
-            y - (band[i]     ? 7
-                 : events[i] ? 4
-                             : 1),
-            band[i] ? 15 : 17, buf,
+            y - (band[i] || h ? 7
+                 : events[i]  ? 4
+                              : 1),
+            band[i] || h ? 15 : 17, buf,
             active       ? DARK
+            : h          ? HOLIDAY_INK
             : now        ? pal[1]
             : n % 7 == 0 ? pal[3]
                          : INK,
             active || events[i] ? 700 : 500, 1);
+        if (h && !band[i])
+        {
+            center(x, y + 8, lstrlen(h->label) > 3 ? 10 : 11, h->label, active ? DARK : HOLIDAY_INK);
+        }
+        if (h && band[i])
+            disc(x - 14, y - 10, 2.5, active ? DARK : HOLIDAY_INK);
         int count = min(3, max(0, events[i] - (band[i] ? 1 : 0)));
         for (int j = 0; j < count; j++)
         {
             double w = (26. - 3 * (count - 1)) / count;
-            if (band[i])
+            if (band[i] || h)
                 disc(x + 14, y - 12 + j * 5, 1.8, active ? DARK : pal[j + 1]);
             else
                 rect(x - 13 + j * (w + 3), y + 9, w, 4, 2, active ? DARK : pal[1 + j], 255);

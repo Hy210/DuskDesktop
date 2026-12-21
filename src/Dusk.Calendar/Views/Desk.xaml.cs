@@ -59,7 +59,10 @@ public partial class Desk : Window
         Date.Text = date.ToString("M월 d일 ddd", new CultureInfo("ko-KR"));
         var entries = local.Concat(online).Where(e => e.Hits(date)).OrderByDescending(e => e.All).ThenBy(e => e.Start).ToList();
         Rows.ItemsSource = entries;
-        Count.Text = "일정  " + entries.Count;
+        string holiday = Holidays.Name(date);
+        Count.Text = "일정  " + entries.Count + (holiday == null ? "" : "     ·     " + holiday + (date.Year > 2027 ? " (예정)" : ""));
+        Count.Foreground = holiday == null ? (Brush)Resources["Muted"] : Brushes.LightPink;
+        Date.Foreground = holiday == null ? Brushes.White : Brushes.LightPink;
         Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Link.Content = Vault.Linked ? "Google 연결 해제" : "Google 연결";
         Select(focus ?? (id == null ? null : entries.Find(e => e.Id == id)) ?? entries.FirstOrDefault());

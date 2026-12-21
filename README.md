@@ -35,6 +35,12 @@ Set-Location DuskDesktop
 
 사용률은 전원 연결 시 3초, 배터리 사용 시 10초마다 갱신합니다. GPU 수치는 여러 GPU 중 가장 바쁜 엔진의 사용률입니다. 모니터링 창 중앙이 가려지거나 배터리로 전환하면 빛결 애니메이션이 멈춥니다.
 
+## 한국 공휴일
+
+한국 공휴일은 날짜 아래에 붉은색으로 표시합니다. 날짜를 누르면 전체 명칭과 대체공휴일의 원래 명절을 확인할 수 있습니다. 일정 편집기에도 이름을 표시하며 개인 일정 건수와 반복 규칙은 바뀌지 않습니다.
+
+[우주항공청 월력요항](https://www.kasa.go.kr/prog/plcyBrf/brief/kor/sub01_01_04/view.do?plcyBrfNo=431)과 [대체공휴일 규정](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1027161473)을 참고했습니다. 2024~2035년 오프라인 목록을 사용하며 2028년 이후는 예상일입니다. 새로 지정된 임시공휴일과 선거일은 자동 반영되지 않습니다. 목록은 `src/Dusk.Widget/Calendar/Korea.inc`에서 두 앱이 공유합니다.
+
 ## 여러 날짜에 일정 등록하기
 
 <img src="docs/range.png" width="340" alt="5일 선택과 여행 일정 띠">

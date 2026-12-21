@@ -20,6 +20,9 @@ class Tests
         Data.Root = Data.Cache = root;
         try
         {
+            Verify(Holidays.Name(new DateTime(2027,5,3)) == "대체공휴일 · 노동절");
+            Verify(Holidays.Name(new DateTime(2026,7,17)) == "제헌절");
+            Verify(Holidays.Name(new DateTime(2026,12,21)) == null);
             var d = new DateTime(2026, 12, 21);
             File.WriteAllText(Path.Combine(root, "20261221.txt"), "09:00 – 10:00   주간 디자인 리뷰");
             var local = Data.Load();
@@ -131,6 +134,7 @@ class Tests
                 rows.Add(new("demo", "test", "예시", date.AddHours(10), date.AddHours(11), false));
             }
             rows.Add(travel);
+            for(int i=0;i<3;i++) rows.Add(new("demo","test",new[]{"가족 모임","친구들과 점심","저녁 산책"}[i],d.AddDays(4).AddHours(10+i*3),d.AddDays(4).AddHours(11+i*3),false));
             Data.MarkMonth(d, rows);
             File.WriteAllText("fixture-path.txt", root);
             File.WriteAllText("report.txt", "PASS legacy / local / pagination / all day / POST / PATCH / DELETE / If-Match 412 / dots / range / sparse / weekdays / daily / timezone");
