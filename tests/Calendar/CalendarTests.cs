@@ -1,0 +1,135 @@
+using System.IO;
+using System.Net.Http;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+namespace Dusk;
+
+class Tests
+{
+    static void Verify(bool ok)
+    {
+        if (!ok)
+            throw new Exception("test failed");
+    }
+    public static int Run()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "DuskTest" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        Data.Root = Data.Cache = root;
+        try
+        {
+            var d = new DateTime(2026, 12, 21);
+            File.WriteAllText(Path.Combine(root, "20261221.txt"), "09:00 – 10:00   주간 디자인 리뷰");
+            var local = Data.Load();
+            Verify(local.Count == 1);
+            local.Add(new(null, null, "저녁 산책", d.AddHours(19), d.AddHours(20), false, "한강공원"));
+            Data.Persist(local);
+            Verify(Data.Load().Count == 2);
+            var c = new Cloud();
+            int count = 0;
+            c.Fake = async req =>
+            {
+                count++;
+                var path = req.RequestUri.PathAndQuery;
+                string body = req.Content == null ? "" : await req.Content.ReadAsStringAsync();
+                var result = new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+                if (req.Method == HttpMethod.Get)
+                {
+                    Verify(path.Contains("primary/events") && path.Contains("timeMin"));
+                    result.Content = new StringContent(path.Contains("pageToken") ? """{"items":[{"id":"123","etag":"\"a\"","summary":"프로젝트 회의","start":{"dateTime":"2026-12-21T05:00:00Z"},"end":{"dateTime":"2026-12-21T06:00:00Z"}}]}""" : """{"nextPageToken":"p2","items":[{"id":"456","etag":"\"b\"","summary":"기념일","start":{"date":"2026-12-21"},"end":{"date":"2026-12-22"}}]}""");
+                }
+                else if (req.Method == HttpMethod.Post)
+                {
+                    Verify(JsonNode.Parse(body)["id"].ToString() == "test123");
+                    result.Content = new StringContent("{}");
+                }
+                else
+                {
+                    Verify(req.Headers.IfMatch.ToString() == "\"a\"" && path.EndsWith("/123"));
+                    if (count == 6)
+                        result.StatusCode = System.Net.HttpStatusCode.PreconditionFailed;
+                    else if (req.Method == HttpMethod.Patch)
+                    {
+                        Verify(JsonNode.Parse(body)["summary"].ToString() == "수정");
+                        result.Content = new StringContent("{}");
+                    }
+                    else
+                        result.StatusCode = System.Net.HttpStatusCode.NoContent;
+                }
+                return result;
+            };
+            var rows = c.Month(d).GetAwaiter().GetResult();
+            Verify(rows.Count == 2 && rows[0].All && rows[0].Hits(d) && !rows[0].Hits(d.AddDays(1)));
+            c.Save(local[0], false, "test123").GetAwaiter().GetResult();
+            c.Save(rows[1] with
+            {
+                Title = "수정"
+            }, false, null).GetAwaiter().GetResult();
+            c.Save(rows[1], true, null).GetAwaiter().GetResult();
+            bool conflict = false;
+            try
+            {
+                c.Save(rows[1], false, null).GetAwaiter().GetResult();
+            }
+            catch (UserError) { conflict = true; }
+            Verify(conflict && count == 6);
+            Data.MarkMonth(d, rows);
+            Verify(File.ReadAllText(Data.Mark(d))[20] == '1');
+            var app = new Application();
+            var w = new Desk(d, 0);
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.Left = -10000;
+            w.Top = -10000;
+            w.Show();
+            w.TestLocal();
+            w.Preview(rows);
+            w.Measure(new Size(880, 598));
+            w.Arrange(new Rect(0, 0, 880, 598));
+            w.UpdateLayout();
+            var img = new RenderTargetBitmap(880, 598, 96, 96, PixelFormats.Pbgra32);
+            img.Render((Visual)w.Content);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(img));
+            using (var f = File.Create("Studio.png"))
+                png.Save(f);
+            foreach (int i in new[] { 3, 8, 8, 11, 15, 16, 16, 16, 23, 28, 30 })
+            {
+                var date = new DateTime(2026, 12, i);
+                rows.Add(new("demo", "test", "예시", date.AddHours(10), date.AddHours(11), false));
+            }
+            Data.MarkMonth(d, rows);
+            File.WriteAllText("fixture-path.txt", root);
+            File.WriteAllText("report.txt", "PASS legacy / local / pagination / all day / POST / PATCH / DELETE / If-Match 412 / dots");
+            return 0;
+        }
+        catch (Exception ex) { File.WriteAllText("report.txt", ex.ToString()); return 1; }
+    }
+}
+public partial class Desk
+{
+    internal void TestLocal()
+    {
+        Rebuild();
+        Select(null);
+        Subject.Text = "테스트";
+        Write(false, false).GetAwaiter().GetResult();
+        if (Data.Load().Count != 3 || !File.Exists(Path.Combine(Data.Root, "202612.dusklocal")))
+            throw new Exception("local create");
+        Subject.Text = "수정";
+        Write(false, false).GetAwaiter().GetResult();
+        if (!Data.Load().Any(e => e.Title == "수정"))
+            throw new Exception("local edit");
+        local.RemoveAll(e => e.Title == "수정");
+        Data.Persist(local);
+    }
+    internal void Preview(List<Entry> list)
+    {
+        online = list;
+        loaded = true;
+        Rebuild("123");
+        Link.Content = "Google 연결 해제";
+        Info("미리보기  ·  예시 일정");
+    }
+}

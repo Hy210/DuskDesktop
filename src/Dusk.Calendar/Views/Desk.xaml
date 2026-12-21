@@ -1,0 +1,207 @@
+<Window x:Class="Dusk.Desk" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dusk  ·  일정" WindowStartupLocation="CenterScreen" Width="880" Height="598" ResizeMode="NoResize" WindowStyle="None" AllowsTransparency="True" Background="Transparent" FontFamily="Segoe UI, Noto Sans KR" FontSize="14" Foreground="#F2F6FF" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Accent" Color="#82F5EC" />
+    <SolidColorBrush x:Key="Base" Color="#101326" />
+    <SolidColorBrush x:Key="Tile" Color="#22293F" />
+    <SolidColorBrush x:Key="Muted" Color="#ABB6D0" />
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="{DynamicResource Tile}" />
+      <Setter Property="Foreground" Value="#EDF4FF" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="B" CornerRadius="11" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="B" Property="Opacity" Value=".79" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="B" Property="Opacity" Value=".5" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="B" Property="Opacity" Value=".38" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="{DynamicResource Tile}" />
+      <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border Name="R" BorderThickness="1" BorderBrush="#17FFFFFF" CornerRadius="10" Background="{TemplateBinding Background}">
+              <ScrollViewer x:Name="PART_ContentHost" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="R" Property="BorderBrush" Value="{DynamicResource Accent}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Caption" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Margin" Value="1,14,0,6" />
+    </Style>
+    <Style TargetType="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Box" Padding="14,10" Margin="0,0,4,8" CornerRadius="12" BorderBrush="Transparent" BorderThickness="1" Background="#0FFFFFFF">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="true">
+                <Setter Property="Background" TargetName="Box" Value="#1DFFFFFF" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter Property="BorderBrush" TargetName="Box" Value="{DynamicResource Accent}" />
+                <Setter Property="Background" TargetName="Box" Value="{DynamicResource Tile}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Border Background="{DynamicResource Base}" BorderBrush="#38445D" BorderThickness="1" CornerRadius="24">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="66" />
+        <RowDefinition />
+        <RowDefinition Height="62" />
+      </Grid.RowDefinitions>
+      <Grid Background="Transparent" MouseLeftButtonDown="MoveWindow" Margin="24,0,18,0">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Grid Width="42" Height="36">
+            <Ellipse Width="24" Height="24">
+              <Ellipse.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                  <GradientStop Color="{Binding Color,Source={StaticResource Accent}}" x:Name="Planet" />
+                  <GradientStop Color="#8969F9" Offset="1" />
+                </LinearGradientBrush>
+              </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Width="41" Height="10" Stroke="#F8A0E3" StrokeThickness="1.4" RenderTransformOrigin=".5,.5">
+              <Ellipse.RenderTransform>
+                <RotateTransform Angle="-22" />
+              </Ellipse.RenderTransform>
+            </Ellipse>
+          </Grid>
+          <TextBlock VerticalAlignment="Center" FontWeight="Bold" FontSize="16" Margin="12,0,0,0">D U S K</TextBlock>
+          <TextBlock Margin="14,0" Foreground="{StaticResource Muted}" VerticalAlignment="Center">/　일정</TextBlock>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button Name="Link" Click="Connect" Content="Google 연결" Foreground="{DynamicResource Accent}" FontSize="13" />
+          <Button Click="CloseClick" FontSize="20" Content="×" Background="Transparent" Margin="10,0,0,0" />
+        </StackPanel>
+      </Grid>
+      <Grid Grid.Row="1" x:Name="Body">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="348" />
+          <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+        <Border Background="#30000000" Margin="18,0,0,0" CornerRadius="18">
+          <Grid Margin="17,16,14,10">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="52" />
+              <RowDefinition Height="44" />
+              <RowDefinition />
+            </Grid.RowDefinitions>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Name="Year" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" FontSize="13" />
+              <TextBlock Name="Date" FontSize="22" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Button Content="‹" FontSize="20" Padding="10,2" Click="Prev" />
+              <Button Content="오늘" Margin="5,0" Padding="9,5" FontSize="12" Click="Today" />
+              <Button Content="›" FontSize="20" Padding="10,2" Click="Next" />
+            </StackPanel>
+            <TextBlock Grid.Row="1" Name="Count" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="13" />
+            <ListBox Name="Rows" Grid.Row="2" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Selected">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Source}" FontSize="12" Foreground="{StaticResource Muted}" />
+                      <TextBlock Text="{Binding When}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding Caption}" FontSize="15" Margin="0,5,0,0" Foreground="White" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Name="Empty" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+              <Canvas Width="175" Height="66">
+                <Path Stroke="{DynamicResource Accent}" StrokeThickness="1.4" Data="M0,44 C60,45 85,-20 175,38" />
+                <Path Stroke="#A398FF" Data="M0,44 C80,60 115,-8 175,38" />
+                <Path Stroke="#EB91D4" Data="M0,44 C65,-6 90,67 175,38" />
+                <Ellipse Canvas.Left="75" Canvas.Top="16" Fill="{DynamicResource Accent}" Width="6" Height="6" />
+              </Canvas>
+              <TextBlock HorizontalAlignment="Center" Foreground="{StaticResource Muted}">등록된 일정이 없습니다</TextBlock>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Grid Grid.Column="1" Margin="28,3,28,0">
+          <StackPanel>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Click="NewClick" Content="＋ 새 일정" FontSize="13" />
+              <TextBlock Name="Heading" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Style="{StaticResource Caption}">제목</TextBlock>
+            <TextBox x:Name="Subject" Height="42" FontWeight="SemiBold" FontSize="17" />
+            <DockPanel Margin="0,14,0,6">
+              <Button Name="All" DockPanel.Dock="Right" FontSize="12" Padding="10,3" Click="Toggle" />
+              <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource Muted}">시작　 /　 종료</TextBlock>
+            </DockPanel>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition />
+              </Grid.ColumnDefinitions>
+              <DockPanel>
+                <TextBox DockPanel.Dock="Right" Name="T1" Width="78" Margin="5,0,0,0" TextAlignment="Center" />
+                <TextBox Name="D1" TextAlignment="Center" />
+              </DockPanel>
+              <DockPanel Grid.Column="2">
+                <TextBox DockPanel.Dock="Right" Name="T2" Width="78" Margin="5,0,0,0" TextAlignment="Center" />
+                <TextBox Name="D2" TextAlignment="Center" />
+              </DockPanel>
+            </Grid>
+            <TextBlock Style="{StaticResource Caption}">장소</TextBlock>
+            <TextBox Name="Place" Height="38" />
+            <TextBlock Style="{StaticResource Caption}">메모</TextBlock>
+            <TextBox Name="Memo" Height="84" VerticalContentAlignment="Top" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+          </StackPanel>
+          <DockPanel Height="42" VerticalAlignment="Bottom">
+            <Button DockPanel.Dock="Right" Name="Save" Background="{DynamicResource Accent}" Foreground="#101326" MinWidth="128" Click="SaveClick" />
+            <Button Name="Remove" DockPanel.Dock="Left" Content="삭제" Foreground="#FFA7AD" Click="DeleteClick" />
+            <Button Name="Copy" Margin="10,0" Click="CopyClick" Content="Google에 복사" FontSize="13" />
+          </DockPanel>
+        </Grid>
+      </Grid>
+      <DockPanel Grid.Row="2" Margin="27,0">
+        <Button DockPanel.Dock="Right" Click="RefreshClick" Name="Reload" FontSize="13" VerticalAlignment="Center" Padding="14,6">새로고침</Button>
+        <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,10,0" />
+        <TextBlock TextTrimming="CharacterEllipsis" FontSize="13" Name="Status" VerticalAlignment="Center" Foreground="{StaticResource Muted}" />
+      </DockPanel>
+    </Grid>
+  </Border>
+</Window>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Dusk</RootNamespace>
+    <StartupObject>Dusk.Boot</StartupObject>
+    <Version>0.6.0</Version>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DuskTests)'=='true'">
+    <DefineConstants>$(DefineConstants);DUSK_TESTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Apis.Auth" Version="1.72.0" />
+    <Compile Include="../../tests/Calendar/CalendarTests.cs" Link="CalendarTests.cs" Condition="'$(DuskTests)'=='true'" />
+  </ItemGroup>
+</Project>
