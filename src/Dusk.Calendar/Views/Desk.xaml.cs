@@ -5,7 +5,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Globalization;
-using Microsoft.Win32;
 namespace Dusk;
 
 public partial class Desk : Window
@@ -64,7 +63,7 @@ public partial class Desk : Window
         Count.Foreground = holiday == null ? (Brush)Resources["Muted"] : Brushes.LightPink;
         Date.Foreground = holiday == null ? Brushes.White : Brushes.LightPink;
         Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Link.Content = Vault.Linked ? "Google 연결 해제" : "Google 연결";
+        UpdateLink();
         Select(focus ?? (id == null ? null : entries.Find(e => e.Id == id)) ?? entries.FirstOrDefault());
     }
     void Select(Entry e)
@@ -135,6 +134,7 @@ public partial class Desk : Window
             Subject.Focus();
         }
     }
+    void UpdateLink() => Link.Content = Vault.Linked ? "Google 연결 해제" : "Google로 로그인";
     async Task Guard(Func<Task> fn)
     {
         if (busy)
@@ -146,10 +146,10 @@ public partial class Desk : Window
             await fn();
         }
         catch (UserError e) { Info(e.Message); }
-        catch (Google.Apis.Auth.OAuth2.Responses.TokenResponseException) { Info("Google 승인이 만료되었거나 거부됐습니다. 다시 연결하세요."); }
+        catch (Google.Apis.Auth.OAuth2.Responses.TokenResponseException) { Info(Vault.Linked ? "Google 연결 해제 후 다시 로그인하세요." : "Google 승인이 거부됐습니다. 다시 로그인하세요."); }
         catch (OperationCanceledException) { Info("시간이 초과됐습니다. 새로고침으로 저장 상태를 확인하세요."); }
         catch (Exception e) { Info("처리하지 못했습니다. 연결과 파일 권한을 확인하세요. (" + e.GetType().Name + ")"); }
-        finally { busy = false; Body.IsEnabled = Link.IsEnabled = Reload.IsEnabled = true; Link.Content = Vault.Linked ? "Google 연결 해제" : "Google 연결"; }
+        finally { busy = false; Body.IsEnabled = Link.IsEnabled = Reload.IsEnabled = true; UpdateLink(); }
     }
     async Task Fetch(string focus = null)
     {
@@ -201,14 +201,9 @@ public partial class Desk : Window
             await Guard(async () => { cloud.Forget(); Data.Clear(); loaded = false; online.Clear(); await Fetch(); });
             return;
         }
-        var file = new OpenFileDialog { Title = "Google Cloud 데스크톱 앱 OAuth JSON 선택", Filter = "OAuth JSON|*.json" };
-        if (file.ShowDialog(this) != true)
-            return;
-        if (!Ask("이 파일의 Google 앱에 기본 일정 관리 권한을 요청합니다. 브라우저에서 계정을 승인할까요?"))
-            return;
         await Guard(async () =>
         {
-            Vault.Configure(file.FileName);
+            Vault.PrepareLogin();
             Info("브라우저에서 계정을 승인하세요. 창을 닫으면 취소됩니다.");
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
             wait.CancelAfter(TimeSpan.FromMinutes(4));

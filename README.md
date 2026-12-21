@@ -64,9 +64,11 @@ Google에서는 매일과 평일을 종료 횟수가 있는 반복 일정으로 
 
 ## Google Calendar 연결
 
-1. Google Cloud 프로젝트에서 [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)를 사용 설정하고 OAuth 동의 화면을 구성합니다. 테스트 상태라면 사용할 계정을 테스트 사용자에 추가합니다.
-2. [데스크톱 앱 OAuth 클라이언트](https://console.cloud.google.com/auth/clients)를 만들고 JSON을 다운로드합니다. JSON은 저장소 밖에 보관하세요.
-3. 편집기의 **Google 연결**에서 JSON을 선택하고 브라우저에서 권한을 승인합니다. 이후에는 편집기에서 일정을 관리합니다.
+편집기에서 **Google로 로그인**을 누르고 브라우저에서 계정과 캘린더 권한을 확인합니다. 기존 연결은 유지됩니다.
+
+직접 빌드할 때는 [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)를 활성화하고 [데스크톱 앱 OAuth 클라이언트](https://console.cloud.google.com/auth/clients)의 JSON을 루트의 `Auth/google-desktop.json`에 둔 뒤 빌드하세요. Git에서는 제외되지만 빌드된 편집기에서 클라이언트 설정을 추출할 수 있습니다. 개인용 빌드를 공개 배포하지 마세요. 설정 없이 빌드해도 PC 일정과 기존에 저장된 클라이언트는 사용할 수 있습니다.
+
+[대상](https://console.cloud.google.com/auth/audience)이 외부이고 테스트 중이면 캘린더 승인이 7일 후 만료됩니다. 프로덕션으로 전환한 뒤에는 연결을 해제하고 다시 로그인해 새 승인을 받으세요.
 
 <img src="docs/editor.png" width="800" alt="예시 일정으로 렌더링한 Dusk 편집기">
 

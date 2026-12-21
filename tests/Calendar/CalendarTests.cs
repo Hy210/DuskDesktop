@@ -20,6 +20,17 @@ class Tests
         Data.Root = Data.Cache = root;
         try
         {
+            var client = Vault.ClientSettings("""{"installed":{"client_id":"test","client_secret":"demo"}}""");
+            Verify((string)JsonNode.Parse(client)["client_id"] == "test");
+            try
+            {
+                Vault.ClientSettings("""{"web":{"client_id":"test","client_secret":"demo"}}""");
+                Verify(false);
+            }
+            catch (UserError) { }
+            using (var embedded = typeof(Vault).Assembly.GetManifestResourceStream("Dusk.GoogleDesktop"))
+                if (embedded != null)
+                    Vault.ClientSettings(new StreamReader(embedded).ReadToEnd());
             Verify(Holidays.Name(new DateTime(2027,5,3)) == "대체공휴일 · 노동절");
             Verify(Holidays.Name(new DateTime(2026,7,17)) == "제헌절");
             Verify(Holidays.Name(new DateTime(2026,12,21)) == null);

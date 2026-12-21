@@ -32,11 +32,23 @@ class Vault : IDataStore
         File.Delete(FileOf("token"));
         return Task.CompletedTask;
     }
-    public static void Configure(string file)
+    internal static string ClientSettings(string json)
     {
-        var j = JsonNode.Parse(File.ReadAllText(file))?["installed"];
-        if (j == null || j["client_id"] == null || j["client_secret"] == null)
-            throw new UserError("Google 데스크톱 앱 JSON을 선택하세요.");
-        Write("client", j.ToJsonString());
+        var j = JsonNode.Parse(json)?["installed"];
+        if (string.IsNullOrWhiteSpace((string)j?["client_id"]) || string.IsNullOrWhiteSpace((string)j?["client_secret"]))
+            throw new UserError("Google 데스크톱 앱 설정이 올바르지 않습니다.");
+        return j.ToJsonString();
+    }
+    public static void PrepareLogin()
+    {
+        using var stream = typeof(Vault).Assembly.GetManifestResourceStream("Dusk.GoogleDesktop");
+        if (stream == null)
+        {
+            if (File.Exists(FileOf("client")))
+                return;
+            throw new UserError("Google 로그인이 설정되지 않은 빌드입니다. README의 Google 연결 안내를 확인하세요.");
+        }
+        using var reader = new StreamReader(stream);
+        Write("client", ClientSettings(reader.ReadToEnd()));
     }
 }

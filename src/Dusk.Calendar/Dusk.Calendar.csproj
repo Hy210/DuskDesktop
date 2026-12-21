@@ -13,6 +13,8 @@
     <DefineConstants>$(DefineConstants);DUSK_TESTS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../Auth/google-desktop.json" LogicalName="Dusk.GoogleDesktop"
+                      Condition="Exists('../../Auth/google-desktop.json')" />
     <EmbeddedResource Include="../Dusk.Widget/Calendar/Korea.inc" LogicalName="Dusk.Korea" />
     <PackageReference Include="Google.Apis.Auth" Version="1.72.0" />
     <Compile Include="../../tests/Calendar/CalendarTests.cs" Link="CalendarTests.cs" Condition="'$(DuskTests)'=='true'" />

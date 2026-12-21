@@ -108,7 +108,7 @@
           <TextBlock Margin="14,0" Foreground="{StaticResource Muted}" VerticalAlignment="Center">/　일정</TextBlock>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <Button Name="Link" Click="Connect" Content="Google 연결" Foreground="{DynamicResource Accent}" FontSize="13" />
+          <Button Name="Link" Click="Connect" Content="Google로 로그인" Foreground="{DynamicResource Accent}" FontSize="13" />
           <Button Click="CloseClick" FontSize="20" Content="×" Background="Transparent" Margin="10,0,0,0" />
         </StackPanel>
       </Grid>
