@@ -2,6 +2,7 @@ using System.IO;
 using System.Globalization;
 using System.Text.Json;
 using System.Text;
+using System.Security.Cryptography;
 namespace Dusk;
 
 static class Data
@@ -43,14 +44,18 @@ static class Data
         var until = first.AddMonths(1);
         using var buffer = new MemoryStream();
         using var writer = new BinaryWriter(buffer, Encoding.Unicode, true);
+        Span<byte> bytes = stackalloc byte[72 * sizeof(char)];
         int ordinal = 0;
         foreach (var e in entries)
         {
             ordinal = ordinal % 4095 + 1;
+            if (e.End <= first || e.Start >= until)
+                continue;
             var title = e.Caption.Replace('\0', ' ').Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ');
             if (title.Length > 70)
                 title = title[..(char.IsHighSurrogate(title[69]) ? 69 : 70)] + "…";
-            var bytes = Encoding.Unicode.GetBytes(title.PadRight(72, '\0'));
+            bytes.Clear();
+            Encoding.Unicode.GetBytes(title.AsSpan(), bytes);
             for (var d = e.Start.Date < first ? first : e.Start.Date; d < e.End && d < until; d = d.AddDays(1))
             {
                 writer.Write((short)d.Day);
@@ -64,7 +69,9 @@ static class Data
         }
         var target = Path.Combine(Cache, first.ToString("yyyyMM") + (google ? ".duskcloud" : ".duskpc"));
         var tmp = target + Guid.NewGuid().ToString("N");
-        var data = System.Security.Cryptography.ProtectedData.Protect(buffer.ToArray(), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+        var plaintext = buffer.GetBuffer().AsSpan(0, checked((int)buffer.Length));
+        var data = ProtectedData.Protect(plaintext, DataProtectionScope.CurrentUser, default(ReadOnlySpan<byte>));
+        CryptographicOperations.ZeroMemory(plaintext);
         File.WriteAllBytes(tmp, data);
         File.Move(tmp, target, true);
     }

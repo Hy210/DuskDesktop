@@ -6,12 +6,25 @@ typedef struct
 } Slot;
 _Static_assert(sizeof(Slot) == 152, "Studio preview layout");
 static Slot *slots, *band[32];
+static int totalSlots, firstSlot, slotCount, page, cacheMonth, selectedDay, unknown;
+static int dayStart[33];
+static void releaseAgenda(void)
+{
+    if (slots)
+    {
+        SecureZeroMemory(slots, totalSlots * sizeof(Slot));
+        free(slots);
+        slots = NULL;
+    }
+    totalSlots = 0;
+    ZeroMemory(band, sizeof(band));
+    ZeroMemory(dayStart, sizeof(dayStart));
+}
 static int sameSpan(Slot *a, Slot *b)
 {
     return a && b && (a->cloud & 4) && (b->cloud & 2) && ((a->cloud & ~6) == (b->cloud & ~6)) &&
            !wcscmp(a->title, b->title);
 }
-static int totalSlots, firstSlot, slotCount, page, cacheMonth, selectedDay, unknown;
 static ULONGLONG revision[2];
 static int byTime(const void *a, const void *b)
 {
@@ -77,6 +90,22 @@ static int readSlots(LPCWSTR path)
     }
     return ok;
 }
+// Sorted slots for day d occupy [dayStart[d], dayStart[d + 1]).
+static void indexAgenda(void)
+{
+    int i = 0;
+    for (int d = 1; d <= 31; d++)
+    {
+        dayStart[d] = i;
+        while (i < totalSlots && slots[i].date == d)
+        {
+            if ((slots[i].cloud & 6) && (!band[d] || sameSpan(band[d - 1], slots + i)))
+                band[d] = slots + i;
+            i++;
+        }
+    }
+    dayStart[32] = i;
+}
 static void loadAgenda(int *events)
 {
     int key = year * 100 + month;
@@ -87,13 +116,7 @@ static void loadAgenda(int *events)
     ULONGLONG a = changed(pc), b = linked ? changed(cloud) : 0;
     if (key != cacheMonth || revision[0] != a || revision[1] != b)
     {
-        if (slots)
-        {
-            SecureZeroMemory(slots, totalSlots * sizeof(Slot));
-            free(slots);
-            slots = NULL;
-        }
-        totalSlots = 0;
+        releaseAgenda();
         page = 0;
         cacheMonth = key;
         revision[0] = a;
@@ -104,27 +127,17 @@ static void loadAgenda(int *events)
             revision[1] = 0;
         if (totalSlots > 1)
             qsort(slots, totalSlots, sizeof(Slot), byTime);
+        indexAgenda();
     }
     if (day != selectedDay)
     {
         selectedDay = day;
         page = 0;
     }
-    int counts[32] = {0};
-    ZeroMemory(band, sizeof(band));
-    firstSlot = 0;
-    for (int i = 0; i < totalSlots; i++)
-    {
-        int d = slots[i].date;
-        counts[d]++;
-        if ((slots[i].cloud & 6) && (!band[d] || sameSpan(band[d - 1], slots + i)))
-            band[d] = slots + i;
-        if (d < day)
-            firstSlot++;
-    }
-    slotCount = counts[day];
+    firstSlot = dayStart[day];
+    slotCount = dayStart[day + 1] - firstSlot;
     unknown = linked && !revision[1];
     for (int i = 1; i <= 31; i++)
-        events[i] = max(events[i], counts[i]);
+        events[i] = max(events[i], dayStart[i + 1] - dayStart[i]);
     page = min(page, max(0, (slotCount - 1) / 3));
 }

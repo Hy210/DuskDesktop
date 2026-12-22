@@ -15,6 +15,11 @@ static int check()
     wsprintf(ini, L"%s\\Dusk-qa-%lu.ini", dir, GetCurrentProcessId());
     Sleep(1050);
     sample();
+    // Stable snapshots for pixel comparisons across builds.
+    today = (SYSTEMTIME){2026, 12, 2, 22, 10, 28};
+    usage[0] = 24;
+    usage[1] = 56;
+    usage[2] = 12;
     year = 2026;
     month = 12;
     day = 21;
@@ -91,6 +96,74 @@ static int check()
     day = 21;
     scan();
     dump(2, "controls.bmp");
+    int enabled = motion;
+    for (int i = 0; i < MOTION_COUNT; i++)
+    {
+        clickSettings(54 + i * 73, 560);
+        if (motionStyle != i || motion != enabled || get(0, L"motionStyle", -1) != i)
+            return 21;
+        char filename[32];
+        sprintf(filename, "motion-%d.bmp", i);
+        dump(0, filename);
+        for (int size = 70; size <= 170; size += 50)
+        {
+            p[0].scale = size;
+            draw(0);
+            size_t bytes = capw * sh * sizeof(Color);
+            Color *snapshot = malloc(bytes);
+            if (!snapshot)
+                return 22;
+            memcpy(snapshot, pix, bytes);
+            tick += 15;
+            frameOnly = 1;
+            draw(0);
+            frameOnly = 0;
+            if (!memcmp(snapshot, pix, bytes))
+                return 23;
+            memcpy(snapshot, pix, bytes);
+            draw(0);
+            for (int n = 0; n < capw * sh; n++)
+                if (snapshot[n] != pix[n])
+                {
+                    FILE *debug = fopen("diff.txt", "w");
+                    fprintf(debug, "%d %d %d %d %x %x", i, size, n % capw, n / capw, snapshot[n], pix[n]);
+                    fclose(debug);
+                    return 24;
+                }
+            free(snapshot);
+        }
+        p[0].scale = 100;
+    }
+    clickSettings(54, 560);
+    clickSettings(200, 178);
+    if (width(0) != 280 || height(0) != 172 || layout[1] != NORMAL || get(0, L"layout", 0) != COMPACT)
+        return 25;
+    dump(0, "compact-monitor.bmp");
+    clickSettings(310, 178);
+    if (height(0) != 92 || p[0].scale != 100)
+        return 26;
+    dump(0, "mini-monitor.bmp");
+    clickSettings(80, 178);
+    tab = 1;
+    clickSettings(200, 178);
+    if (width(1) != 280 || height(1) != 292 || cell(68, 171) != 21 || cell(14, 246))
+        return 27;
+    dump(1, "compact-calendar.bmp");
+    selectDate(221, 25);
+    if (month != 1 || year != 2027)
+        return 28;
+    selectDate(187, 25);
+    clickSettings(310, 178);
+    if (height(1) != 108 || cell(68, 81))
+        return 29;
+    dump(1, "mini-calendar.bmp");
+    day = 31;
+    selectDate(221, 25);
+    if (year != 2027 || month != 1 || day != 1)
+        return 30;
+    selectDate(187, 25);
+    clickSettings(80, 178);
+    tab = 0;
     RECT a = {0, 0, 1920, 1080};
     pin(0, 1512, 4, a, 1);
     if (p[0].x != 1520 || p[0].y != 0)
@@ -98,6 +171,11 @@ static int check()
     pin(1, 1516, 269, a, 1);
     if (p[1].x != 1520 || p[1].y != 270)
         return 3;
+    p[0].x = p[1].x = 0;
+    resize(0, 120, COMPACT);
+    if (width(0) != 336 || p[1].y != p[0].y + height(0) + 12)
+        return 31;
+    resize(0, 100, NORMAL);
     tab = 1;
     slider = 0;
     adjust(200);
@@ -109,8 +187,15 @@ static int check()
         return 5;
     p[1].theme = 1;
     dump(1, "big.bmp");
+    int peakPixels = capw * caph;
     adjust(30);
     dump(1, "small.bmp");
+    if (capw * caph >= peakPixels || capw < sw || caph < sh)
+        return 32;
+    dismiss();
+    if (capw != width(0) || caph != height(1))
+        return 33;
+    p[2].visible = 1;
     p[0].x = p[1].x = -12000;
     p[0].visible = p[1].visible = 0;
     tab = 0;

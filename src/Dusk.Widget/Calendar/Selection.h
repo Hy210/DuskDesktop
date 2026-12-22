@@ -24,6 +24,15 @@ static SYSTEMTIME unpack(int v)
 }
 static int cell(int x, int y)
 {
+    if (layout[1] == MINI)
+        return 0;
+    if (layout[1] == COMPACT)
+    {
+        if (x < 14 || x >= 266 || y < 66 || y >= 246)
+            return 0;
+        int d = (y - 66) / 30 * 7 + (x - 14) / 36 - offset() + 1;
+        return d >= 1 && d <= days() ? d : 0;
+    }
     if (y < 109 || y >= 343 || x < 25 || x >= 375)
         return 0;
     int d = (y - 109) / 39 * 7 + (x - 25) / 50 - offset() + 1;

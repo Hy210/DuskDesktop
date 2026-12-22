@@ -7,7 +7,17 @@ typedef struct
     LPCWSTR key;
 } Panel;
 static Panel p[3] = {
-    {.h = 258, .key = L"monitor"}, {.h = 520, .key = L"calendar"}, {.scale = 100, .h = 486, .key = L"controls"}};
+    {.h = 258, .key = L"monitor"}, {.h = 520, .key = L"calendar"}, {.scale = 100, .h = 604, .key = L"controls"}};
+static int panelWidth(int k)
+{
+    return k < 2 && layout[k] != NORMAL ? 280 : 400;
+}
+static int panelHeight(int k)
+{
+    if (k == 2 || layout[k] == NORMAL)
+        return p[k].h;
+    return layout[k] == COMPACT ? (k ? 292 : 172) : (k ? 108 : 92);
+}
 static Color palette[][4] = {{0x101326, 0x82f5ec, 0xa999ff, 0xff96d6},
                              {0x1c1020, 0xffba83, 0xff7e9d, 0xd399ff},
                              {0x081a21, 0xa7ffd6, 0x47d7ed, 0x83aaff},
@@ -16,9 +26,7 @@ static Color palette[][4] = {{0x101326, 0x82f5ec, 0xa999ff, 0xff96d6},
 static LPCWSTR themes[] = {L"오로라", L"선셋", L"라군", L"앰버", L"실버"};
 static int tab, sw, sh, capw, caph, events[32], snap = 1;
 static double scale;
-static Color *pix, *mask, *pal;
-static HDC canvas, letters;
-static HBITMAP bitmap;
+static Color *pal;
 #define INK 0xf6f8ff
 #define DIM 0xabb5ce
 #define DARK 0x0e1220
@@ -34,11 +42,7 @@ static int span(Panel *a, int n)
 {
     return (a->scale * n + 50) / 100;
 }
-static HBITMAP dib(int w, int h, Color **b)
-{
-    BITMAPINFO info = {{sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};
-    return CreateDIBSection(NULL, &info, DIB_RGB_COLORS, (void **)b, NULL, 0);
-}
+#include "Surfaces.h"
 static Color mul(Color c, unsigned a)
 {
     return ((((c & 0xff00ff) * a) >> 8) & 0xff00ff) | ((((c >> 8) & 0xff00ff) * a) & 0xff00ff00);
@@ -47,8 +51,13 @@ static Color mix(Color a, Color b, int n)
 {
     return mul(a, 256 - n) + mul(b, n);
 }
+static int stripTop, stripBottom, motionStyle;
 static void dot(int x, int y, Color c, int a)
 {
+    if (stripBottom && layout[0] == COMPACT && motionStyle != 0)
+        x = (int)(x * .7);
+    if (stripBottom && (y < stripTop || y >= stripBottom))
+        return;
     if ((unsigned)x >= sw || (unsigned)y >= sh || a < 1)
         return;
     Color *d = pix + y * capw + x;
@@ -69,8 +78,6 @@ static void disc(double x, double y, double r, Color c)
 {
     rect(x - r, y - r, r * 2, r * 2, r, c, 255);
 }
-#define MW 920
-#define MH 248
 static void txt(int x, int y, int sz, LPCWSTR s, Color col, int weight, int align)
 {
     int kr = 0;
@@ -84,20 +91,24 @@ static void txt(int x, int y, int sz, LPCWSTR s, Color col, int weight, int alig
     SIZE m;
     GetTextExtentPoint32(letters, s, lstrlen(s), &m);
     int w = min(MW / zoom, (m.cx + zoom - 1) / zoom + 2), h = min(MH / zoom, (m.cy + zoom - 1) / zoom + 2);
-    RECT bounds = {0, 0, w * zoom, h * zoom};
-    ExtTextOut(letters, 0, 0, ETO_OPAQUE | ETO_CLIPPED, &bounds, s, lstrlen(s), NULL);
-    GdiFlush();
     int x0 = q(x) - (align == 1 ? w / 2 : align == 2 ? w : 0), y0 = q(y) - h / 2;
-    for (int j = 0; j < h; j++)
-        for (int i = 0; i < w; i++)
-        {
-            int a = 0;
-            for (int v = 0; v < zoom; v++)
-                for (int u = 0; u < zoom; u++)
-                    a += mask[(j * zoom + v) * MW + i * zoom + u] & 255;
-            if (a)
-                dot(x0 + i, y0 + j, col, min(255, a * 11 / (10 * zoom * zoom)));
-        }
+    for (int top = 0; top < h; top += MASK_ROWS / zoom)
+    {
+        int rows = min(h - top, MASK_ROWS / zoom);
+        RECT bounds = {0, 0, w * zoom, rows * zoom};
+        ExtTextOut(letters, 0, -top * zoom, ETO_OPAQUE | ETO_CLIPPED, &bounds, s, lstrlen(s), NULL);
+        GdiFlush();
+        for (int j = 0; j < rows; j++)
+            for (int i = 0; i < w; i++)
+            {
+                int a = 0;
+                for (int v = 0; v < zoom; v++)
+                    for (int u = 0; u < zoom; u++)
+                        a += mask[(j * zoom + v) * MW + i * zoom + u] & 255;
+                if (a)
+                    dot(x0 + i, y0 + top + j, col, min(255, a * 11 / (10 * zoom * zoom)));
+            }
+    }
     SelectObject(letters, old);
     DeleteObject(f);
 }
@@ -107,7 +118,6 @@ static void dots(int y)
     for (int i = -1; i <= 1; i++)
         disc(366 + i * 7, y, 1.7, DIM);
 }
-static int frameOnly, previous = -1;
 static void backdrop(Panel *a)
 {
     int alpha = max(1, (100 - a->fade) * 255 / 100);
@@ -153,6 +163,76 @@ static void wave(int y, int height, double time)
         }
     }
 }
+static LPCWSTR motionNames[] = {L"빛결", L"리듬", L"유성", L"나선", L"반딧불"};
+#define MOTION_COUNT ((int)ARRAYSIZE(motionNames))
+static Color tint(double u)
+{
+    return u < .5 ? mix(pal[1], pal[2], u * 512) : mix(pal[2], pal[3], (u - .5) * 512);
+}
+static void spark(double x, double y, double r, Color c, int alpha)
+{
+    rect(x - r * 3, y - r * 3, r * 6, r * 6, r * 3, c, alpha / 10);
+    rect(x - r, y - r, r * 2, r * 2, r, c, alpha);
+}
+// Keep all animated pixels inside the partial redraw strip [100, 155).
+static void motionGraphic(void)
+{
+    double t = tick * .04;
+    stripTop = q(100);
+    stripBottom = q(155);
+    switch (motionStyle)
+    {
+    case 1:
+        for (int i = 0; i < 61; i++)
+        {
+            double u = i / 60., x = 20 + 360 * u;
+            double beat = sin(i * .27 - t * 3) + .65 * cos(i * .51 + t * 4.5) + .35 * sin(i * 1.2 + t);
+            double h = 2 + (3 + 9 * fabs(beat)) * sin(u * 3.141593);
+            rect(x - 1.7, 127 - h, 3.4, 2 * h, 1.7, tint(u), 224);
+            disc(x, 123 - h, 1, tint(u));
+        }
+        break;
+    case 2:
+        for (int i = 0; i < 17; i++)
+        {
+            double x = fmod(i * 173. + t * (76 + i % 5 * 24), 500) - 12;
+            double y = 111 + i * 19 % 26 + (400 - x) * .022;
+            Color c = tint((i % 7) / 6.);
+            for (int j = 0; j < 48; j++)
+            {
+                double a = 1 - j / 48.;
+                rect(x + j, y - j * .16, 1.5, 1.3, .6, c, 175 * a * a);
+            }
+            spark(x, y, 1.6, c, 255);
+        }
+        break;
+    case 3:
+        for (int i = 0; i <= 60; i++)
+        {
+            double x = 20 + i * 6, phase = i * .24 - t * 2, h = 17 * sin(phase);
+            if (i % 2 == 0)
+                rect(x - .5, 127 - fabs(h), 1, 2 * fabs(h), 0, pal[2], 95);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double depth = cos(phase) * side;
+                spark(x, 127 + side * h, 1.9 + .7 * depth, pal[2 + side], 180 + 75 * depth);
+            }
+        }
+        break;
+    case 4:
+        for (int i = 0; i < 94; i++)
+        {
+            double x = fmod(i * 137. + t * (4 + i % 6), 420) - 10;
+            double y = 127 + 13 * sin(i * 5.2 + t * .6) + 6 * cos(i * .81 - t);
+            double light = .5 + .5 * sin(i * 3.7 + t * (1 + i % 4));
+            spark(x, y, .7 + light * (1 + .25 * (i % 3)), tint((x + 10) / 420), 50 + 205 * light);
+        }
+        break;
+    default:
+        wave(127, 39, t);
+    }
+    stripBottom = 0;
+}
 static void orbit()
 {
     // Gradient planet with an inclined orbital path, drawn only on full refresh.
@@ -184,12 +264,35 @@ static void orbit()
 }
 static void monitor()
 {
+    if (layout[0] != NORMAL)
+    {
+        int mini = layout[0] == MINI;
+        txt(17, 34, mini ? 33 : 39, buf, INK, 650, 0);
+        wsprintf(buf, L"%d월 %d일  %c", today.wMonth, today.wDay, L"일월화수목금토"[today.wDayOfWeek]);
+        txt(20, 66, 13, buf, DIM, 500, 0);
+        for (int i = -1; i <= 1; i++)
+            disc(258 + i * 5, 19, 1.4, DIM);
+        LPCWSTR labels[] = {L"CPU", L"RAM", L"GPU"};
+        for (int i = 0; i < 3; i++)
+        {
+            int y = 23 + i * (mini ? 23 : 27);
+            txt(134, y, 11, labels[i], pal[i + 1], 650, 0);
+            rect(166, y - 2, 32, 4, 2, pal[i + 1], 45);
+            if (usage[i] > 0)
+                rect(166, y - 2, max(4, usage[i] * .32), 4, 2, pal[i + 1], 255);
+            wsprintf(buf, L"%d%%", usage[i]);
+            txt(239, y, 13, usage[i] < 0 ? L"—" : buf, INK, 600, 2);
+        }
+        if (!mini)
+            motionGraphic();
+        return;
+    }
     txt(26, 47, 48, buf, INK, 600, 0);
     wsprintf(buf, L"%02d월 %02d일  %c요일", today.wMonth, today.wDay, L"일월화수목금토"[today.wDayOfWeek]);
     txt(29, 87, 14, buf, DIM, 500, 0);
     dots(33);
     orbit();
-    wave(127, 39, tick * .04);
+    motionGraphic();
     LPCWSTR names[] = {L"CPU", L"RAM", L"GPU"};
     for (int k = 0; k < 3; k++)
     {
@@ -281,8 +384,76 @@ static void summary()
         txt(106, y, 15, title, INK, 500, 0);
     }
 }
+static void smallCalendar(void)
+{
+    int mini = layout[1] == MINI, foot = panelHeight(1) - 25;
+    wsprintf(buf, mini ? L"%d월 %d일" : L"%d년 %d월", mini ? month : year, mini ? day : month);
+    txt(17, 25, 17, buf, INK, 700, 0);
+    rect(124, 13, 41, 24, 12, pal[1], 30);
+    center(144, 25, 12, L"오늘", pal[1]);
+    center(187, 23, 23, L"‹", INK);
+    center(221, 23, 23, L"›", INK);
+    for (int i = -1; i <= 1; i++)
+        disc(256 + i * 6, 25, 1.6, DIM);
+    const Holiday *selected = holiday(year, month, day);
+    if (!mini)
+    {
+        for (int i = 0; i < 7; i++)
+        {
+            wsprintf(buf, L"%c", L"일월화수목금토"[i]);
+            center(32 + 36 * i, 54, 12, buf, i == 0 ? pal[3] : i == 6 ? pal[1] : DIM);
+        }
+        int off = offset(), base = number(1);
+        for (int i = 1; i <= days(); i++)
+        {
+            int n = off + i - 1, x = 32 + n % 7 * 36, y = 81 + n / 7 * 30;
+            int active = pickCount ? hasPick(base + i - 1) : day == i;
+            int now = year == today.wYear && month == today.wMonth && i == today.wDay;
+            if (active || now)
+                rect(x - 15, y - 14, 30, 28, 10, pal[1], active ? 255 : 55);
+            wsprintf(buf, L"%d", i);
+            center(x, y - (events[i] ? 3 : 1), 14, buf,
+                   active ? DARK : holiday(year, month, i) ? HOLIDAY_INK : n % 7 == 0 ? pal[3] : INK);
+            int count = min(3, events[i]);
+            for (int j = 0; j < count; j++)
+                disc(x + 5 * j - (count - 1) * 2.5, y + 8, 1.6, active ? DARK : pal[j + 1]);
+        }
+    }
+    int range = pickCount > 1 || exceeded;
+    if (range)
+        wsprintf(buf, L"%d일 선택", pickCount);
+    else if (mini)
+        wsprintf(buf, L"일정 %d건", slotCount);
+    else
+        wsprintf(buf, L"%d일  ·  일정 %d건", day, slotCount);
+    txt(18, mini ? 52 : foot, 13, buf, pal[1], 600, 0);
+    if (selected && !range)
+        txt(121, mini ? 52 : foot, 12, selected->label, HOLIDAY_INK, 600, 0);
+    if (mini)
+    {
+        LPCWSTR title = slotCount ? slots[firstSlot].title : events[day] ? L"상세 정보 없음" : L"등록된 일정 없음";
+        WCHAR shortTitle[24];
+        lstrcpyn(shortTitle, title, 13);
+        if (lstrlen(title) > 12)
+        {
+            if (IS_HIGH_SURROGATE(shortTitle[11]))
+                shortTitle[11] = 0;
+            lstrcat(shortTitle, L"…");
+        }
+        txt(18, 80, 14, shortTitle, slotCount ? INK : DIM, 600, 0);
+    }
+    if (range)
+        center(164, foot, 13, L"취소", DIM);
+    rect(201, foot - 14, 64, 28, 12, pal[1], 40);
+    center(233, foot, 13, range ? L"등록" : L"편집", pal[1]);
+}
 static void calendar()
 {
+    if (layout[1] != NORMAL)
+    {
+        smallCalendar();
+        return;
+    }
     wsprintf(buf, L"%d월", month);
     txt(26, 40, 28, buf, INK, 700, 0);
     wsprintf(buf, L"%d", year);
@@ -385,10 +556,20 @@ static void controls()
     }
     txt(26, 134, 15, L"바탕화면에 표시", INK, 500, 0);
     toggle(134, a->visible);
+    LPCWSTR modes[] = {L"기본", L"컴팩트", L"미니"};
+    for (int i = 0; i < 3; i++)
+    {
+        int x = 24 + i * 117, selected = layout[tab] == i;
+        rect(x, 158, 112, 40, 12, pal[1], selected ? 235 : 20);
+        Color c = selected ? DARK : DIM;
+        int w = i ? 15 : 21, h = i == MINI ? 7 : tab ? 21 : 14;
+        rect(x + 24 - w * .5, 178 - h * .5, w, h, 3, c, 220);
+        center(x + 67, 178, 14, modes[i], c);
+    }
     for (int i = 0; i < 2; i++)
     {
-        int y = 179 + i * 68, n = i ? a->scale : a->fade;
-        txt(26, y, 15, i ? L"크기" : L"배경 투명도", INK, 500, 0);
+        int y = 231 + i * 68, n = i ? a->scale : a->fade;
+        txt(26, y, 15, i ? L"배율" : L"배경 투명도", INK, 500, 0);
         wsprintf(buf, L"%d%%", n);
         txt(375, y, 16, buf, pal[1], 600, 2);
         int length = round((i ? n - 70 : n) * 3.4);
@@ -398,26 +579,32 @@ static void controls()
         disc(30 + length, y + 27, 9, pal[1]);
         disc(30 + length, y + 27, 4, DARK);
     }
-    txt(26, 318, 15, L"색상 테마", INK, 500, 0);
+    txt(26, 370, 15, L"색상 테마", INK, 500, 0);
     for (int i = 0; i < 5; i++)
     {
         int x = 54 + i * 73;
         if (i == a->theme)
-            disc(x, 355, 18, INK);
-        disc(x, 355, 16, pal[0]);
-        disc(x, 355, 13, palette[i][1]);
-        disc(x + 5, 351, 7, palette[i][2]);
-        center(x, 388, 13, themes[i], i == a->theme ? INK : DIM);
+            disc(x, 407, 18, INK);
+        disc(x, 407, 16, pal[0]);
+        disc(x, 407, 13, palette[i][1]);
+        disc(x + 5, 403, 7, palette[i][2]);
+        center(x, 440, 13, themes[i], i == a->theme ? INK : DIM);
     }
-    txt(26, 423, 14, L"화면과 위젯에 붙이기", INK, 500, 0);
-    toggle(423, snap);
-    if (!tab)
+    txt(26, 475, 14, L"화면과 위젯에 붙이기", INK, 500, 0);
+    toggle(475, snap);
+    if (!tab && layout[0] != MINI)
     {
-        txt(26, 461, 14, L"빛결 애니메이션", INK, 500, 0);
-        toggle(461, motion);
+        txt(26, 513, 14, L"모션 그래픽", INK, 500, 0);
+        toggle(513, motion);
+        for (int i = 0; i < MOTION_COUNT; i++)
+        {
+            int x = 54 + 73 * i, active = motionStyle == i;
+            rect(x - 33, 539, 66, 42, 12, pal[1], active ? 235 : 19);
+            center(x, 560, 13, motionNames[i], active ? DARK : DIM);
+        }
     }
     else
-        txt(26, 461, 13, L"Alt 키를 누른 채 이동하면 자유롭게 배치됩니다.", DIM, 400, 0);
+        txt(26, 513, 13, !tab ? L"미니에서는 모션 그래픽이 표시되지 않습니다." : L"Alt 키를 누른 채 이동하면 자유롭게 배치됩니다.", DIM, 400, 0);
 }
 static void draw(int k)
 {
@@ -425,22 +612,14 @@ static void draw(int k)
     if (!a->visible)
         return;
     scale = a->scale * .01;
-    sw = span(a, 400);
-    sh = span(a, a->h);
+    sw = span(a, panelWidth(k));
+    sh = span(a, panelHeight(k));
     pal = palette[p[k == 2 ? tab : k].theme];
-    if (capw < sw || caph < sh)
-    {
-        capw = max(sw, capw);
-        caph = max(sh, caph);
-        HBITMAP next = dib(capw, caph, &pix);
-        SelectObject(canvas, next);
-        if (bitmap)
-            DeleteObject(bitmap);
-        bitmap = next;
-    }
+    if (!ensureCanvas())
+        return;
     backdrop(a);
     if (frameOnly)
-        wave(127, 39, tick * .04);
+        motionGraphic();
     else if (k == 0)
     {
         wsprintf(buf, L"%02d:%02d", today.wHour, today.wMinute);

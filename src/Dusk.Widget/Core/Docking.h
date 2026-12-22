@@ -1,10 +1,10 @@
 static int width(int i)
 {
-    return span(&p[i], 400);
+    return span(&p[i], panelWidth(i));
 }
 static int height(int i)
 {
-    return span(&p[i], p[i].h);
+    return span(&p[i], panelHeight(i));
 }
 static RECT work(POINT point)
 {
@@ -62,7 +62,7 @@ static void pin(int k, int x, int y, RECT a, int attach)
     t->x = x;
     t->y = y;
 }
-static void resize(int k, int scale)
+static void resize(int k, int scale, int mode)
 {
     Panel *t = &p[k];
     int w = width(k), h = height(k);
@@ -70,6 +70,7 @@ static void resize(int k, int scale)
     RECT a = work(c);
     Panel *b = &p[1 - k];
     t->scale = clamp(scale, 70, 170);
+    layout[k] = mode;
     int above = snap && b->visible && t->y == b->y + height(1 - k) + 12 && abs(t->x - b->x) < w;
     int left = snap && b->visible && t->x == b->x + width(1 - k) + 12 && abs(t->y - b->y) < h;
     int below = snap && b->visible && t->y + h + 12 == b->y && abs(t->x - b->x) < w;

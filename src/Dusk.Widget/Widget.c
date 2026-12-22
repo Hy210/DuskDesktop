@@ -32,6 +32,8 @@ static int offset()
     FileTimeToSystemTime(&f, &s);
     return s.wDayOfWeek;
 }
+enum { NORMAL, COMPACT, MINI };
+static int layout[2];
 #include "Calendar/Selection.h"
 static void reset()
 {
@@ -81,6 +83,7 @@ static void dismiss()
 {
     p[2].visible = 0;
     refresh(2);
+    resizeCanvas(1, 1);
     saveAll();
 }
 static void adjust(int x)
@@ -89,7 +92,7 @@ static void adjust(int x)
     if (slider == 0)
         p[tab].fade = v;
     else
-        resize(tab, 70 + v);
+        resize(tab, 70 + v, layout[tab]);
     draw(tab);
     draw(2);
 }
@@ -107,15 +110,34 @@ static void clickSettings(int x, int y)
         p[tab].visible ^= 1;
         refresh(tab);
     }
-    if (y >= 332 && y < 403 && x >= 18 && x <= 382)
+    if (y >= 158 && y < 198 && x >= 24 && x < 375)
+    {
+        int mode = (x - 24) / 117;
+        if (tab && mode == MINI)
+            clearPick();
+        resize(tab, p[tab].scale, mode);
+        draw(tab);
+        saveAll();
+        draw(2);
+        return;
+    }
+    if (y >= 384 && y < 455 && x >= 18 && x <= 382)
     {
         p[tab].theme = clamp((x - 18) / 73, 0, 4);
         draw(tab);
     }
-    if (y > 405 && y < 442 && x >= 308)
+    if (y > 457 && y < 494 && x >= 308)
         snap ^= 1;
-    if (y >= 442 && x >= 308 && !tab)
+    if (y >= 494 && y < 533 && x >= 308 && !tab && layout[0] != MINI)
         motion ^= 1;
+    if (!tab && layout[0] != MINI && y >= 539 && y < 581)
+        for (int i = 0; i < MOTION_COUNT; i++)
+            if (abs(x - (54 + 73 * i)) <= 33)
+            {
+                motionStyle = i;
+                draw(0);
+                break;
+            }
     draw(2);
     saveAll();
 }
@@ -150,6 +172,7 @@ static void menu()
         {
             p[k].visible = 1;
             p[k].scale = 100;
+            layout[k] = NORMAL;
             p[k].x = a.right - 425;
             p[k].y = (a.top + a.bottom - 790) / 2 + k * 270;
             refresh(k);
@@ -182,7 +205,7 @@ static void timer(int id)
     }
     if (id == 2)
     {
-        if (!motion || covered())
+        if (!motion || layout[0] == MINI || covered())
         {
             KillTimer(win, 2);
             running = 0;
@@ -196,7 +219,7 @@ static void timer(int id)
     }
     SYSTEM_POWER_STATUS power = {0};
     GetSystemPowerStatus(&power);
-    if (!running && motion && power.ACLineStatus == 1 && !covered())
+    if (!running && motion && layout[0] != MINI && power.ACLineStatus == 1 && !covered())
     {
         running = 1;
         SetTimer(win, 2, 100, NULL);
@@ -237,15 +260,51 @@ static void timer(int id)
     SetTimer(win, 1, p[0].visible ? (power.ACLineStatus ? 3000 : 10000) : 30000, NULL);
 }
 static int hoverMonth;
+static int arrowAt(int x, int y)
+{
+    if (layout[1] != NORMAL)
+        return y >= 6 && y < 44 && x >= 170 && x < 238 ? (x < 204 ? -1 : 1) : 0;
+    return y >= 18 && y < 62 && x >= 258 && x < 341 ? (x < 299 ? -1 : 1) : 0;
+}
 static void selectDate(int x, int y)
 {
-    if (y >= 18 && y < 62)
+    int arrow = arrowAt(x, y);
+    if (layout[1] != NORMAL)
     {
-        if (x >= 192 && x < 251)
+        if (y >= 6 && y < 44 && x >= 122 && x < 168)
             reset();
-        if (x >= 258 && x < 341)
+        if (arrow && layout[1] == MINI)
         {
-            month += x < 299 ? -1 : 1;
+            SYSTEMTIME date = unpack(number(day) + arrow);
+            if (date.wYear >= 1601 && date.wYear <= 9999)
+            {
+                year = date.wYear;
+                month = date.wMonth;
+                day = date.wDay;
+            }
+            arrow = 0;
+        }
+        if (abs(y - (panelHeight(1) - 25)) <= 16)
+        {
+            if (x >= 200 && x <= 266)
+                edit();
+            else if (x >= 138 && x < 190 && (pickCount > 1 || exceeded))
+                clearPick();
+        }
+        if (!arrow)
+        {
+            scan();
+            draw(1);
+            return;
+        }
+    }
+    if (arrow || (y >= 18 && y < 62))
+    {
+        if (!arrow && x >= 192 && x < 251)
+            reset();
+        if (arrow)
+        {
+            month += arrow;
             if (month < 1)
             {
                 month = 12;
@@ -263,7 +322,7 @@ static void selectDate(int x, int y)
                 pickCount = 0;
             if (brushing)
             {
-                lastCell = day = x < 299 ? days() : 1;
+                lastCell = day = arrow < 0 ? days() : 1;
                 pickRange(number(day));
             }
         }
@@ -326,14 +385,16 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         GetCursorPos(&pt);
         dx = pt.x - t->x;
         dy = pt.y - t->y;
-        if (k == 2 && ((y >= 190 && y <= 221) || (y >= 259 && y <= 290)))
+        if (k == 2 && ((y >= 242 && y <= 273) || (y >= 311 && y <= 342)))
         {
-            slider = y < 230 ? 0 : 1;
+            slider = y < 282 ? 0 : 1;
             SetCapture(h);
             adjust(x);
             return 0;
         }
-        if ((k == 2 && y < 58 && x < 340) || (k == 0 && !(x > 344 && y < 56)) || (k == 1 && y < 69 && x < 190))
+        if ((k == 2 && y < 58 && x < 340) ||
+            (k == 0 && !(layout[0] == NORMAL ? x >= 342 && y < 66 : x >= 240 && y < 44)) ||
+            (k == 1 && (layout[1] == NORMAL ? y < 69 && x < 190 : y < 46 && x < 122)))
         {
             drag = k;
             SetWindowPos(h, HWND_TOP, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
@@ -348,7 +409,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
             return 0;
         if (k == 1 && brushing)
         {
-            int arrow = (y >= 18 && y < 62 && x >= 258 && x < 341) ? (x < 299 ? -1 : 1) : 0;
+            int arrow = arrowAt(x, y);
             if (arrow != hoverMonth)
             {
                 hoverMonth = arrow;
@@ -408,7 +469,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         {
             if (k == 2)
                 clickSettings(x, y);
-            else if (x >= 342 && y < 66)
+            else if (layout[k] == NORMAL ? x >= 342 && y < 66 : x >= 240 && y < 44)
                 settings(k);
             else if (k == 1)
                 selectDate(x, y);
@@ -426,7 +487,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         press = 0;
         return 0;
     case WM_MOUSEWHEEL:
-        if (k == 1 && pickCount <= 1 && !(w & MK_CONTROL) && slotCount > 3)
+        if (k == 1 && layout[1] == NORMAL && pickCount <= 1 && !(w & MK_CONTROL) && slotCount > 3)
         {
             page = clamp(page + (GET_WHEEL_DELTA_WPARAM(w) > 0 ? -1 : 1), 0, (slotCount - 1) / 3);
             draw(1);
@@ -434,7 +495,7 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         }
         if (k < 2 && (w & MK_CONTROL))
         {
-            resize(k, t->scale + GET_WHEEL_DELTA_WPARAM(w) / 24);
+            resize(k, t->scale + GET_WHEEL_DELTA_WPARAM(w) / 24, layout[k]);
             draw(k);
             draw(2);
             saveAll();
@@ -472,7 +533,10 @@ static LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM w, LPARAM l)
     case WM_TIMER:
         if (k == 1 && w == 6 && brushing && hoverMonth)
         {
-            selectDate(hoverMonth < 0 ? 278 : 320, 38);
+            if (layout[1] == NORMAL)
+                selectDate(hoverMonth < 0 ? 278 : 320, 38);
+            else
+                selectDate(hoverMonth < 0 ? 187 : 221, 25);
             return 0;
         }
         if (h == win)
@@ -509,6 +573,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR args, int show)
     reset();
     scan();
     motion = get(2, L"motion", get(0, L"motion", 1));
+    motionStyle = clamp(get(0, L"motionStyle", 0), 0, MOTION_COUNT - 1);
     snap = get(2, L"snap", 1);
     WNDCLASS wc = {0};
     wc.hInstance = app;
@@ -528,6 +593,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR args, int show)
             t->x = get(k, L"x", ox);
             t->y = get(k, L"y", oy + 270 * k);
             t->scale = clamp(get(k, L"scale", 100), 70, 170);
+            layout[k] = clamp(get(k, L"layout", NORMAL), NORMAL, MINI);
             t->fade = clamp(get(k, L"fade", k ? 16 : 10), 0, 100);
             t->theme = clamp(get(k, L"theme", 0), 0, 4);
             t->visible = !!get(k, L"visible", 1);
@@ -544,15 +610,19 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR args, int show)
         SetWindowLongPtr(t->hwnd, GWLP_USERDATA, k);
     }
     win = p[0].hwnd;
-    canvas = CreateCompatibleDC(NULL);
-    letters = CreateCompatibleDC(NULL);
-    SelectObject(letters, dib(MW, MH, &mask));
-    SetBkColor(letters, 0);
-    SetTextColor(letters, 0xffffff);
+    if (!openSurfaces())
+    {
+        closeSurfaces();
+        return 1;
+    }
     metricsOpen();
     sample();
 #ifdef PREVIEW
-    return check();
+    int result = check();
+    releaseAgenda();
+    metricsClose();
+    closeSurfaces();
+    return result;
 #endif
     taskbar = RegisterWindowMessage(L"TaskbarCreated");
     icon.cbSize = sizeof(icon);
@@ -582,6 +652,9 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR args, int show)
         DispatchMessage(&msg);
     }
     Shell_NotifyIcon(NIM_DELETE, &icon);
+    DestroyIcon(icon.hIcon);
+    releaseAgenda();
+    closeSurfaces();
     metricsClose();
     return 0;
 }

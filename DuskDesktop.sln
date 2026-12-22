@@ -16,6 +16,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Dusk.Widget", "Dusk.Widget"
 		src\Dusk.Widget\Monitoring\Metrics.c = src\Dusk.Widget\Monitoring\Metrics.c
 		src\Dusk.Widget\Monitoring\Metrics.h = src\Dusk.Widget\Monitoring\Metrics.h
 		src\Dusk.Widget\Rendering\Renderer.h = src\Dusk.Widget\Rendering\Renderer.h
+		src\Dusk.Widget\Rendering\Surfaces.h = src\Dusk.Widget\Rendering\Surfaces.h
 		src\Dusk.Widget\Settings\Preferences.h = src\Dusk.Widget\Settings\Preferences.h
 	EndProjectSection
 EndProject
