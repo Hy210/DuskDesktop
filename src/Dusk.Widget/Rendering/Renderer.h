@@ -78,7 +78,7 @@ static void disc(double x, double y, double r, Color c)
 {
     rect(x - r, y - r, r * 2, r * 2, r, c, 255);
 }
-static void txt(int x, int y, int sz, LPCWSTR s, Color col, int weight, int align)
+static void drawTextLine(int x, int y, int sz, LPCWSTR s, Color col, int weight, int align, int limit)
 {
     int kr = 0;
     for (LPCWSTR t = s; *t; t++)
@@ -90,6 +90,21 @@ static void txt(int x, int y, int sz, LPCWSTR s, Color col, int weight, int alig
     HGDIOBJ old = SelectObject(letters, f);
     SIZE m;
     GetTextExtentPoint32(letters, s, lstrlen(s), &m);
+    WCHAR clipped[74];
+    if (limit && m.cx > q(limit) * zoom)
+    {
+        SIZE tail;
+        int keep = 0;
+        GetTextExtentPoint32(letters, L"…", 1, &tail);
+        GetTextExtentExPoint(letters, s, lstrlen(s), max(0, q(limit) * zoom - tail.cx), &keep, NULL, &m);
+        keep = min(keep, 72);
+        if (keep && IS_HIGH_SURROGATE(s[keep - 1]))
+            keep--;
+        lstrcpyn(clipped, s, keep + 1);
+        lstrcat(clipped, L"…");
+        s = clipped;
+        GetTextExtentPoint32(letters, s, lstrlen(s), &m);
+    }
     int w = min(MW / zoom, (m.cx + zoom - 1) / zoom + 2), h = min(MH / zoom, (m.cy + zoom - 1) / zoom + 2);
     int x0 = q(x) - (align == 1 ? w / 2 : align == 2 ? w : 0), y0 = q(y) - h / 2;
     for (int top = 0; top < h; top += MASK_ROWS / zoom)
@@ -111,6 +126,10 @@ static void txt(int x, int y, int sz, LPCWSTR s, Color col, int weight, int alig
     }
     SelectObject(letters, old);
     DeleteObject(f);
+}
+static void txt(int x, int y, int sz, LPCWSTR s, Color col, int weight, int align)
+{
+    drawTextLine(x, y, sz, s, col, weight, align, 0);
 }
 #define center(x, y, z, s, c) txt(x, y, z, s, c, 600, 1)
 static void dots(int y)
@@ -363,25 +382,23 @@ static void summary()
         if (e->start >= 0)
             wsprintf(buf, L"%02d:%02d", e->start / 60, e->start % 60);
         txt(45, y, 14, e->start == -1 ? L"종일" : e->start == -2 ? L"계속" : buf, c, 600, 0);
-        WCHAR title[76];
-        lstrcpy(title, e->title);
-        int zoom = scale > 1.25 ? 2 : 3;
-        HFONT f = CreateFont(-round(15 * scale * zoom), 0, 0, 0, 500, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
-                             ANTIALIASED_QUALITY, 0, L"Noto Sans KR");
-        HGDIOBJ old = SelectObject(letters, f);
-        int keep = 0;
-        SIZE size;
-        GetTextExtentExPoint(letters, title, lstrlen(title), q(240) * zoom, &keep, NULL, &size);
-        if (keep < lstrlen(title))
+        int titleWidth = 240;
+        if (e == band[day] && e->start == -1)
         {
-            if (keep > 0 && IS_HIGH_SURROGATE(title[keep - 1]))
-                keep--;
-            title[keep] = 0;
-            lstrcat(title, L"…");
+            int first = day, last = day;
+            while (first > 1 && sameSpan(band[first - 1], band[first]))
+                first--;
+            while (last < days() && sameSpan(band[last], band[last + 1]))
+                last++;
+            // A month boundary or an overlapping band may hide an endpoint.
+            if (!(band[first]->cloud & 2) && !(band[last]->cloud & 4))
+            {
+                wsprintf(buf, L"%d.%02d – %d.%02d", month, first, month, last);
+                txt(368, y, 13, buf, DIM, 500, 2);
+                titleWidth = 155;
+            }
         }
-        SelectObject(letters, old);
-        DeleteObject(f);
-        txt(106, y, 15, title, INK, 500, 0);
+        drawTextLine(106, y, 15, e->title, INK, 500, 0, titleWidth);
     }
 }
 static void smallCalendar(void)
@@ -468,73 +485,66 @@ static void calendar()
         wsprintf(buf, L"%c", L"일월화수목금토"[i]);
         center(50 + 50 * i, 89, 14, buf, i == 0 ? pal[3] : i == 6 ? pal[1] : DIM);
     }
-    int off = offset(), base = number(1);
+    int off = offset(), base = number(1), pitch = weekHeight();
+    int dateY = GRID_TOP + (pitch == 39 ? 10 : 12);
+    int laneY = GRID_TOP + (pitch == 39 ? 29 : 35);
+    int badge = pitch == 39 ? 18 : 22;
     for (int i = 1; i <= days(); i++)
     {
-        int n = off + i - 1, x = 50 + n % 7 * 50, y = 128 + n / 7 * 39;
+        int n = off + i - 1, x = 50 + n % 7 * 50, y = dateY + n / 7 * pitch;
         if (pickCount > 1 && n % 7 != 6 && i < days() && hasPick(base + i - 1) && hasPick(base + i))
-            rect(x, y - 17, 50, 34, 1, mix(pal[1], pal[2], x * 256 / 400), 85);
+            rect(x, y - badge / 2, 50, badge, 1, mix(pal[1], pal[2], x * 256 / 400), 85);
     }
     for (int i = 1; i <= days(); i++)
     {
-        int n = off + i - 1, x = 50 + n % 7 * 50, y = 128 + n / 7 * 39;
+        int n = off + i - 1, x = 50 + n % 7 * 50, y = dateY + n / 7 * pitch;
         int now = year == today.wYear && month == today.wMonth && i == today.wDay;
         const Holiday *h = holiday(year, month, i);
         int active = pickCount ? hasPick(base + i - 1) : i == day;
-        if (active)
-            rect(x - (h ? 23 : 19), y - 18, h ? 46 : 38, 36, 12, pickCount > 1 ? mix(pal[1], pal[2], x * 210 / 400) : pal[1], 255);
-        else if (h)
-            rect(x - 22, y - 18, 44, 36, 10, HOLIDAY_INK, now ? 76 : 31);
-        else if (events[i] || now)
-            rect(x - 19, y - 18, 38, 36, 12, now ? pal[1] : pal[2], now ? 83 : 46);
+        if (active || now)
+            rect(x - 17, y - badge / 2, 34, badge, badge / 2,
+                 active && pickCount > 1 ? mix(pal[1], pal[2], x * 210 / 400) : pal[1], active ? 255 : 65);
         wsprintf(buf, L"%d", i);
-        txt(x,
-            y - (band[i] || h ? 7
-                 : events[i]  ? 4
-                              : 1),
-            band[i] || h ? 15 : 17, buf,
-            active       ? DARK
-            : h          ? HOLIDAY_INK
-            : now        ? pal[1]
-            : n % 7 == 0 ? pal[3]
-                         : INK,
-            active || events[i] ? 700 : 500, 1);
+        txt(x, y, 16, buf, active ? DARK : h ? HOLIDAY_INK : now ? pal[1] : n % 7 == 0 ? pal[3] : INK,
+            active || events[i] || now ? 700 : 500, 1);
+        int lane = laneY + n / 7 * pitch;
         if (h && !band[i])
-        {
-            center(x, y + 8, lstrlen(h->label) > 3 ? 10 : 11, h->label, active ? DARK : HOLIDAY_INK);
-        }
+            center(x, lane - 1, lstrlen(h->label) > 3 ? 10 : 11, h->label, HOLIDAY_INK);
         if (h && band[i])
-            disc(x - 14, y - 10, 2.5, active ? DARK : HOLIDAY_INK);
+            disc(x - 20, y, 2, HOLIDAY_INK);
         int count = min(3, max(0, events[i] - (band[i] ? 1 : 0)));
         for (int j = 0; j < count; j++)
         {
-            double w = (26. - 3 * (count - 1)) / count;
             if (band[i] || h)
-                disc(x + 14, y - 12 + j * 5, 1.8, active ? DARK : pal[j + 1]);
+                disc(x + 20, y + (2 * j - count + 1) * 3, 2, pal[j + 1]);
             else
-                rect(x - 13 + j * (w + 3), y + 9, w, 4, 2, active ? DARK : pal[1 + j], 255);
+                disc(x + (2 * j - count + 1) * 4, lane - 4, 2.5, pal[j + 1]);
         }
     }
     for (int i = 1; i <= days(); i++)
     {
         if (!band[i])
             continue;
-        int n = off + i - 1, x = 50 + n % 7 * 50, y = 128 + n / 7 * 39, j = i;
+        int n = off + i - 1, x = 50 + n % 7 * 50, y = laneY + n / 7 * pitch, j = i;
         while (j < days() && (off + j - 1) % 7 != 6 && sameSpan(band[j], band[j + 1]))
             j++;
-        int width = 42 + 50 * (j - i);
-        rect(x - 21, y + 2, width, 16, 6, pal[3], 255);
-        WCHAR label[32];
-        int len = min((width - 8) / 12, 23);
-        lstrcpyn(label, band[i]->title, len + 1);
-        if (lstrlen(band[i]->title) > len)
+        int width = 42 + 50 * (j - i), height = pitch == 39 ? 16 : 18;
+        int left = x - 21, right = left + width;
+        Color accent = pal[3];
+        rect(left, y - height / 2, width, height, height / 2, mix(0x161932, accent, 61), 255);
+        if (j > i)
         {
-            label[len - 1] = 0;
-            if (len > 1 && IS_HIGH_SURROGATE(label[len - 2]))
-                label[len - 2] = 0;
-            lstrcat(label, L"…");
+            if (band[i]->cloud & 2)
+                rect(left + 5, y - 1, 7, 2, 1, accent, 255);
+            else
+                disc(left + 9, y, 2.5, accent);
+            if (band[j]->cloud & 4)
+                rect(right - 12, y - 1, 7, 2, 1, accent, 255);
+            else
+                disc(right - 9, y, 2.5, accent);
         }
-        txt(x - 16, y + 9, 11, label, DARK, 650, 0);
+        drawTextLine(left + width / 2, y - 1, j == i + 1 ? 11 : 12, band[i]->title,
+                     mix(accent, INK, 100), 650, 1, width - (j > i ? 28 : 6));
         i = j;
     }
     summary();

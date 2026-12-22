@@ -327,12 +327,9 @@ static void selectDate(int x, int y)
             }
         }
     }
-    if (y >= 109 && y < 343 && x >= 25 && x < 375)
-    {
-        int d = (y - 109) / 39 * 7 + (x - 25) / 50 - offset() + 1;
-        if (d >= 1 && d <= days())
-            day = d;
-    }
+    int clicked = cell(x, y);
+    if (clicked)
+        day = clicked;
     if ((pickCount > 1 || exceeded) && y >= 437 && y < 485)
     {
         if (x >= 300 && x < 370)

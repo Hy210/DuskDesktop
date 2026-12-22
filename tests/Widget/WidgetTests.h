@@ -35,12 +35,20 @@ static int check()
     p[2].visible = 1;
     dump(0, "monitor.bmp");
     dump(1, "calendar.bmp");
+    selectDate(250, 278);
+    scan();
+    if (day != 24 || !sameSpan(band[22], band[23]) || !sameSpan(band[23], band[24]) ||
+        cell(150, 258) != 22 || cell(200, 278) != 23 || cell(250, 279) != 24)
+        return 61;
+    dump(1, "vacation.bmp");
     if (!holiday(2026, 12, 25) || !holiday(2027, 2, 9) || !holiday(2027, 7, 19) || holiday(2027, 6, 7))
         return 20;
     month = 5;
     year = 2027;
     day = 3;
     scan();
+    if (weekHeight() != 39 || cell(100, 333) != 31)
+        return 62;
     dump(1, "holiday.bmp");
     year = 2026;
     month = 12;

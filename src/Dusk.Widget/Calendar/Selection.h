@@ -22,6 +22,11 @@ static SYSTEMTIME unpack(int v)
     FileTimeToSystemTime(&f, &st);
     return st;
 }
+enum { GRID_TOP = 109 };
+static int weekHeight(void)
+{
+    return offset() + days() > 35 ? 39 : 46;
+}
 static int cell(int x, int y)
 {
     if (layout[1] == MINI)
@@ -33,9 +38,9 @@ static int cell(int x, int y)
         int d = (y - 66) / 30 * 7 + (x - 14) / 36 - offset() + 1;
         return d >= 1 && d <= days() ? d : 0;
     }
-    if (y < 109 || y >= 343 || x < 25 || x >= 375)
+    if (y < GRID_TOP || y >= 343 || x < 25 || x >= 375)
         return 0;
-    int d = (y - 109) / 39 * 7 + (x - 25) / 50 - offset() + 1;
+    int d = (y - GRID_TOP) / weekHeight() * 7 + (x - 25) / 50 - offset() + 1;
     return d >= 1 && d <= days() ? d : 0;
 }
 static int findPick(int v)

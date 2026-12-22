@@ -145,6 +145,7 @@ class Tests
                 rows.Add(new("demo", "test", "예시", date.AddHours(10), date.AddHours(11), false));
             }
             rows.Add(travel);
+            rows.Add(new(null, null, "휴가", d.AddDays(1), d.AddDays(4), true));
             for(int i=0;i<3;i++) rows.Add(new("demo","test",new[]{"가족 모임","친구들과 점심","저녁 산책"}[i],d.AddDays(4).AddHours(10+i*3),d.AddDays(4).AddHours(11+i*3),false));
             Data.MarkMonth(d, rows);
             File.WriteAllText("fixture-path.txt", root);
